@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.2.2: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.3.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).
@@ -111,6 +111,10 @@ Managers open **Schedule** → **Upload schedule PDF** and pick the weekly "All 
 - **A missing day** (for example Sunday cut off at the right edge of the page) is reported in the preview. Print in landscape, or upload a second PDF with that day: it's added to the same week without replacing the others.
 - **Linking people:** managers set **Name on schedule** on each staff profile (Manage → Staff), with suggestions from the uploaded schedule (e.g. "Alex" → Alexander Logan). Someone whose app name already matches exactly ("Marquis Hackney") is linked automatically. Employees can't link themselves, so nobody can claim another person's shifts. The Staff list marks anyone "Not linked".
 - **Adding people from the schedule:** on the Schedule tab, managers can tap any name that has no app account to open New employee with the name, schedule link, role (Shift lead → Lead, Management → Manager) and main position filled in from their job title. **Manage → Settings → Schedule names** lists everyone on the latest schedule without an account, with a filter, **Add user**, and **Link** to attach the name to an existing account.
+- **Tap a name for a menu:**
+  - **Managers and admins:** change hours, give the shift to someone else, switch it with another shift, remove it, view profile, message, add as a user, or link. Changes save to the schedule right away, the people affected get an alert, and edited rows show "Changed".
+  - **Employees and leads:** on their own upcoming shift: request cover, request different hours, or swap with a coworker. On a coworker's shift: ask to swap with one of their own shifts that week. A swap goes to the coworker to accept, then to a manager. Hours changes go straight to a manager. Managers decide under Manage → Approvals → Shift changes, and approving updates the schedule.
+  - Re-uploading a PDF for a day with in-app changes shows a warning, because the PDF replaces that day.
 - **Tap to request cover:** tapping one of your own upcoming shifts opens Request cover with the date, hours and position filled in. Once a request exists, the shift shows "Cover requested" instead.
 - Schedules older than 8 weeks are cleared by the nightly cleanup. Everyone gets a "New schedule posted" notification the first time a week is uploaded.
 

@@ -132,6 +132,15 @@ nav.bottom button.req .plus svg{stroke:var(--accent-ink);width:20px;height:20px}
 button.srow2{width:100%;border-left:0;border-right:0;border-bottom:0;background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}
 button.srow2.me{background:var(--accent-soft)}
 button.srow2:first-child{border-top:0}
+.modal.sheet{place-items:end center;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.modal.sheet .mcard{gap:10px;max-height:88vh;overflow-y:auto}
+.sheet-h{display:grid;gap:2px}
+.sheet-h .sub{font-size:14px;color:var(--muted)}
+.menu{display:grid;gap:8px}
+.menu>.btn{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:46px}
+.menu>.btn small{font-weight:400;color:var(--muted);font-size:12px;margin-left:8px;text-align:right}
+.sheet select,.sheet input[type=time],.sheet input[type=text],.sheet textarea{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:10px;width:100%;min-height:44px;min-width:0;color:var(--ink)}
+.srow2 .tag{font-size:12px;font-weight:700;color:var(--u2);grid-column:1 / -1}
 .srow2 .add{font-size:12px;color:var(--muted);grid-column:1 / -1}
 .lrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
 .lrow:first-child{border-top:0}
@@ -395,7 +404,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.2.2</span>
+      <span class="ver">v2.3.0</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -559,6 +568,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
           <label><input type="radio" name="ap" id="apConf" value="confirm">Confirm<small id="apConfN"></small></label>
         </div>
         <div id="ap-pending">
+          <div id="chgBox" hidden><div class="view-head"><h2>Shift changes</h2><span class="meta">From the schedule</span></div><div class="list" id="chgList" style="margin-bottom:14px"></div></div>
           <div class="view-head"><h2>Cover requests</h2><span class="meta">Soonest first</span></div>
           <div class="list" id="apprList"></div>
         </div>
@@ -767,7 +777,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   const S = {
     db: null, uid: null, owner: false, test: false, unsubs: [],
     staff: {}, staffReady: false, settings: { coverMap: {} }, settingsExists: false,
-    requests: [], vols: [], inbox: [], logs: [], msgs: [], reads: {}, scheds: [],
+    requests: [], vols: [], inbox: [], logs: [], msgs: [], reads: {}, scheds: [], changes: [],
     meId: null, view: "open", mview: "approvals", screen: "msg", conv: null, personId: null, excuseId: null,
     failCount: 0, lockUntil: 0, editingId: null
   };
@@ -1363,19 +1373,17 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const cur = mondayOf(todayStr());
     return ids.includes(cur) ? cur : (ids.find(id => id > cur) || ids[ids.length - 1]);
   }
-  function shiftRow(name, start, end, sub, mine, date, role, addable) {
-    const kids = [el("span", { class: "nm" }, name, mine ? el("span", { class: "badge b-ok", style: "margin-left:6px" }, "You") : null),
-      el("span", { class: "tm" }, t12(start) + "–" + t12(end)), sub ? el("span", { class: "rl" }, sub) : null];
-    const r = date && { date, start, end };
-    if (addable && !mine && isMgr() && !linkedSet().has(name.toLowerCase())) { // a schedule name with no account yet
-      kids.push(el("span", { class: "add" }, "Not in the app · tap to add as a user"));
-      return el("button", { type: "button", class: "srow2", onclick: () => addFromSchedule(name) }, kids);
-    }
-    if (!r || !isFuture(r)) return el("div", { class: "srow2" + (mine ? " me" : "") }, kids);
-    // your own upcoming shift: tap it to ask for cover (or see the request you already made)
-    const asked = myRequestFor(r);
-    kids.push(el("span", { class: "go" }, asked ? "Cover requested · see My shifts ›" : "Need cover? Tap to request ›"));
-    return el("button", { type: "button", class: "srow2 me", onclick: () => asked ? setView("mine") : requestFromSchedule(r, role) }, kids);
+  // one row on the schedule; any row with a date opens the shift menu
+  function shiftRow(title, sub, x, date, opts) {
+    opts = opts || {};
+    const mine = isMe(x[0]), r = { date, start: x[1], end: x[2] }, fut = isFuture(r);
+    const kids = [el("span", { class: "nm" }, title, mine && opts.you !== false ? el("span", { class: "badge b-ok", style: "margin-left:6px" }, "You") : null, x[4] ? el("span", { class: "badge b-wait", style: "margin-left:6px" }, "Changed") : null),
+      el("span", { class: "tm" }, t12(x[1]) + "–" + t12(x[2])), sub ? el("span", { class: "rl" }, sub) : null];
+    const pend = openChangesFor(date, x);
+    if (mine && fut) kids.push(el("span", { class: "go" }, myRequestFor(r) ? "Cover requested" : pend.length ? "Change requested" : "Tap for cover or a change ›"));
+    else if (pend.length && (isMgr() || pend.some(c => c.withId === S.meId))) kids.push(el("span", { class: "tag" }, "Change request waiting"));
+    else if (opts.person && isMgr() && !linkedSet().has(x[0].toLowerCase())) kids.push(el("span", { class: "add" }, "Not in the app"));
+    return el("button", { type: "button", class: "srow2" + (mine ? " me" : ""), onclick: () => shiftMenu(date, x) }, kids);
   }
   const myRequestFor = (r) => S.requests.find(x => x.requesterId === S.meId && !isExtra(x) && x.date === r.date && ["open", "confirming", "review", "approved"].includes(x.status) && x.start < r.end && r.start < x.end);
   function posFromRole(role) {
@@ -1394,6 +1402,191 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     syncType(); syncKind(); fillWith();
     toast("Filled in from your " + dayShort(r.date) + " shift. Check it and send.");
   }
+  // ----- shift menu (tap a name on the schedule)
+  const sameShift = (x, name, start, end) => x[0] === name && x[1] === start && x[2] === end;
+  const openChangesFor = (date, x) => S.changes.filter(c => ["confirming", "pending"].includes(c.status) &&
+    ((c.date === date && sameShift([c.name, c.start, c.end], x[0], x[1], x[2])) || (c.other && c.other.date === date && sameShift([c.other.name, c.other.start, c.other.end], x[0], x[1], x[2]))));
+  const staffFor = (name) => activeStaff().find(s => linkOf(s) === name.toLowerCase()) || null;
+  const weekShifts = (wk, f) => { const w = S.scheds.find(x => x.id === wk); return w ? Array.from({ length: 7 }, (_, i) => plusDays(wk, i)).flatMap(k => ((w.days[k] && w.days[k].shifts) || []).filter(x => f(k, x)).map(x => [k, x])) : []; };
+  const shiftWords = (k, x) => dayShort(k) + " · " + t12(x[1]) + "–" + t12(x[2]);
+  function closeSheet() { const m = $("sheet"); if (m) m.remove(); }
+  function openSheet(...kids) {
+    closeSheet();
+    const card = el("div", { class: "mcard" }, kids, el("button", { class: "btn ghost block", type: "button", onclick: closeSheet }, "Close"));
+    const m = el("div", { class: "modal sheet", id: "sheet", role: "dialog", "aria-modal": "true", onclick: (e) => { if (e.target === m) closeSheet(); } }, card);
+    document.body.append(m);
+    const f = card.querySelector("button,select,input"); if (f) f.focus({ preventScroll: true });
+  }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+  const sheetHead = (date, x) => el("div", { class: "sheet-h" }, el("h2", null, x[0] + (isMe(x[0]) ? " (you)" : "")),
+    el("span", { class: "sub" }, shiftWords(date, x) + (x[3] ? " · " + niceRole(x[3]) : "")));
+  const item = (label, note, fn, cls) => el("button", { class: "btn " + (cls || ""), type: "button", onclick: fn }, el("span", null, label), note ? el("small", null, note) : null);
+  function shiftMenu(date, x) {
+    const wk = mondayOf(date), r = { date, start: x[1], end: x[2] }, fut = isFuture(r), mine = isMe(x[0]), st = staffFor(x[0]);
+    const pend = openChangesFor(date, x), items = [];
+    if (pend.length) items.push(el("div", { class: "memo" }, pend.map(c => changeText(c)).join(" · ")));
+    if (isMgr()) {
+      items.push(item("Change hours", "edit this shift", () => editHoursSheet(date, x)));
+      items.push(item("Give shift to someone else", "replace " + x[0].split(" ")[0], () => giveSheet(date, x)));
+      items.push(item("Switch with another shift", "swap two people", () => switchSheet(date, x, null)));
+      if (mine && fut) items.push(item(myRequestFor(r) ? "Cover requested" : "Request cover", "post to open shifts", () => { closeSheet(); myRequestFor(r) ? setView("mine") : requestFromSchedule(r, x[3]); }));
+      if (st) {
+        items.push(item("View profile", st.name, () => { closeSheet(); S.personId = st.id; setView("manage"); setMView("staff"); window.scrollTo(0, 0); }));
+        if (st.id !== S.meId) items.push(item("Message " + st.name, null, () => { closeSheet(); setView("chat"); if (chatOk()) openConv(dmId(S.meId, st.id)); }));
+      } else {
+        items.push(item("Add as a user", "not in the app yet", () => { closeSheet(); addFromSchedule(x[0]); }));
+        items.push(item("Link to an existing account", null, () => { closeSheet(); S.linkOpen = x[0]; S.linkAll = true; setView("manage"); setMView("settings"); const f = $("slFind"); if (f) { f.value = x[0]; renderSchedLinks(); } }));
+      }
+      items.push(twoTap("Remove from schedule", "Tap again to remove", "no", async () => {
+        await editSchedule(wk, (days) => { const L = days[date].shifts, i = L.findIndex(y => sameShift(y, x[0], x[1], x[2])); if (i < 0) throw userErr("That shift already changed. Close and try again."); L.splice(i, 1); });
+        await audit("schedule_edited", null, me().name + " removed " + x[0] + "'s " + shiftWords(date, x) + " shift from the schedule");
+        closeSheet(); toast("Removed from the schedule.");
+      }));
+    } else if (!fut) {
+      items.push(el("p", { class: "hint", style: "margin:0" }, "This shift has already started."));
+    } else if (mine) {
+      const asked = myRequestFor(r);
+      items.push(item(asked ? "Cover requested" : "Request cover", asked ? "see My shifts" : "someone else works it", () => { closeSheet(); asked ? setView("mine") : requestFromSchedule(r, x[3]); }));
+      if (!pend.some(c => c.requesterId === S.meId)) {
+        items.push(item("Request different hours", "a manager approves", () => hoursRequestSheet(date, x)));
+        items.push(item("Swap with a coworker", "they accept, then a manager approves", () => switchSheet(date, x, null)));
+      } else items.push(el("p", { class: "hint", style: "margin:0" }, "You have a change request waiting on this shift. You can cancel it on the Schedule tab."));
+    } else {
+      const myShifts = weekShifts(wk, (k, y) => isMe(y[0]) && isFuture({ date: k, start: y[1], end: y[2] }));
+      if (!onSchedule(me())) items.push(el("p", { class: "hint", style: "margin:0" }, "Ask a manager to link your account to your name on the schedule to request changes."));
+      else if (!myShifts.length) items.push(el("p", { class: "hint", style: "margin:0" }, "You don't have an upcoming shift this week to swap."));
+      else items.push(item("Ask to swap with my shift", (st ? st.name + " accepts" : "a manager decides") + ", then a manager approves", () => switchSheet(myShifts[0][0], myShifts[0][1], [date, x])));
+    }
+    openSheet(sheetHead(date, x), el("div", { class: "menu" }, items));
+  }
+  function changeText(c) {
+    const who = c.type === "swap" ? c.name + " ↔ " + c.other.name : c.name + ": " + t12(c.start) + "–" + t12(c.end) + " → " + t12(c.newStart) + "–" + t12(c.newEnd);
+    return (c.type === "swap" ? "Swap requested: " : "Hours change requested: ") + who + (c.status === "confirming" ? " (waiting for " + nameOf(c.withId) + ")" : " (waiting for a manager)");
+  }
+  // apply a change to a week's schedule (managers only; the server enforces it)
+  async function editSchedule(wk, fn) {
+    const w = S.scheds.find(x => x.id === wk); if (!w) throw userErr("That week isn't on the schedule anymore.");
+    const days = JSON.parse(JSON.stringify(w.days || {}));
+    fn(days);
+    for (const k of Object.keys(days)) days[k].shifts.sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]));
+    await D("schedules", wk).set({ ...w, id: undefined, days, editedBy: S.meId, editedAt: Date.now() });
+  }
+  const findShift = (days, date, name, start, end) => { const L = (days[date] && days[date].shifts) || []; const i = L.findIndex(y => sameShift(y, name, start, end)); return i < 0 ? null : L[i]; };
+  const timeField = (id, label, v) => el("div", { class: "field" }, el("label", { for: id }, label), el("input", { type: "time", id, value: v }));
+  function editHoursSheet(date, x) {
+    const save = el("button", { class: "btn ok", type: "button" }, "Save hours");
+    const err = el("div", { class: "err" });
+    save.onclick = busy(save, async () => {
+      const ns = $("shStart").value, ne = $("shEnd").value, job = $("shJob").value.trim().toUpperCase() || x[3];
+      if (!ns || !ne || ns === ne) { err.textContent = "Set a start and end time."; return; }
+      await editSchedule(mondayOf(date), (days) => { const y = findShift(days, date, x[0], x[1], x[2]); if (!y) throw userErr("That shift already changed. Close and try again."); y[1] = ns; y[2] = ne; y[3] = job; y[4] = "changed"; });
+      await audit("schedule_edited", null, me().name + " changed " + x[0] + "'s " + dayShort(date) + " shift from " + t12(x[1]) + "–" + t12(x[2]) + " to " + t12(ns) + "–" + t12(ne));
+      const st = staffFor(x[0]); if (st && st.id !== S.meId) await notify(st.id, "change", null, "Your " + dayShort(date) + " shift is now " + t12(ns) + "–" + t12(ne) + " (was " + t12(x[1]) + "–" + t12(x[2]) + ").");
+      closeSheet(); toast("Hours changed.");
+    });
+    openSheet(sheetHead(date, x), el("div", { class: "fgrid" }, timeField("shStart", "Start", x[1]), timeField("shEnd", "End", x[2])),
+      el("div", { class: "field" }, el("label", { for: "shJob" }, "Job"), el("input", { type: "text", id: "shJob", value: niceRole(x[3]) === x[3] ? x[3] : x[3], maxlength: 40 })), err,
+      el("div", { class: "actions" }, save, el("button", { class: "btn ghost", type: "button", onclick: () => shiftMenu(date, x) }, "Back")));
+  }
+  function giveSheet(date, x) {
+    const names = [...new Set([...schedNames(), ...activeStaff().map(s => s.schedName || s.name)])].filter(n => n !== x[0]).sort((a, b) => a.localeCompare(b));
+    const busyOn = new Set(((S.scheds.find(w => w.id === mondayOf(date)) || { days: {} }).days[date] || { shifts: [] }).shifts.map(y => y[0]));
+    const sel = el("select", { id: "shGive", "aria-label": "Give the shift to" }, el("option", { value: "" }, "Give to…"), names.map(n => el("option", { value: n }, n + (busyOn.has(n) ? " (already working this day)" : ""))));
+    const save = el("button", { class: "btn ok", type: "button" }, "Give shift");
+    save.onclick = busy(save, async () => {
+      const to = sel.value; if (!to) return toast("Pick who gets the shift.");
+      await editSchedule(mondayOf(date), (days) => { const y = findShift(days, date, x[0], x[1], x[2]); if (!y) throw userErr("That shift already changed. Close and try again."); y[0] = to; y[4] = "changed"; });
+      await audit("schedule_edited", null, me().name + " gave " + x[0] + "'s " + shiftWords(date, x) + " shift to " + to);
+      const a = staffFor(x[0]), b = staffFor(to);
+      if (a && a.id !== S.meId) await notify(a.id, "change", null, "Your " + shiftWords(date, x) + " shift was given to " + to + ". You're off that shift.");
+      if (b && b.id !== S.meId) await notify(b.id, "change", null, "You're now working " + shiftWords(date, x) + (x[3] ? " (" + niceRole(x[3]) + ")" : "") + ".");
+      closeSheet(); toast("Shift given to " + to + ".");
+    });
+    openSheet(sheetHead(date, x), el("div", { class: "field" }, el("label", { for: "shGive" }, "Who works it instead?"), sel), el("div", { class: "actions" }, save, el("button", { class: "btn ghost", type: "button", onclick: () => shiftMenu(date, x) }, "Back")));
+  }
+  // mine = the requester's (or the edited) shift; target = a coworker's shift picked from the schedule (optional)
+  function switchSheet(date, x, target) {
+    const wk = mondayOf(target ? target[0] : date), mgr = isMgr();
+    const fromList = target ? weekShifts(wk, (k, y) => isMe(y[0]) && isFuture({ date: k, start: y[1], end: y[2] })) : [[date, x]];
+    const toList = target ? [target] : weekShifts(wk, (k, y) => y[0] !== x[0] && (mgr || isFuture({ date: k, start: y[1], end: y[2] })));
+    const opt = ([k, y]) => el("option", { value: k + "|" + y[0] + "|" + y[1] + "|" + y[2] }, dayShort(k) + " · " + y[0] + " · " + t12(y[1]) + "–" + t12(y[2]));
+    const pick = (v) => { const [k, n, a, b] = v.split("|"); const days = (S.scheds.find(w => w.id === mondayOf(k)) || { days: {} }).days; return [k, findShift(days, k, n, a, b)]; };
+    const fromSel = el("select", { id: "shFrom", "aria-label": "Your shift" }, fromList.map(opt));
+    const toSel = el("select", { id: "shTo", "aria-label": "Swap with" }, target ? null : el("option", { value: "" }, "Pick a shift…"), toList.map(opt));
+    const note = el("textarea", { id: "shNote", rows: 2, maxlength: 200, placeholder: "Note for management (optional)" });
+    const save = el("button", { class: "btn ok", type: "button" }, mgr ? "Switch shifts" : "Send swap request");
+    save.onclick = busy(save, async () => {
+      if (!toSel.value) return toast("Pick the shift to swap with.");
+      const [k1, a] = pick(fromSel.value), [k2, b] = pick(toSel.value);
+      if (!a || !b) throw userErr("One of those shifts changed. Close and try again.");
+      if (mgr) {
+        await editSchedule(wk, (days) => { const p = findShift(days, k1, a[0], a[1], a[2]), q = findShift(days, k2, b[0], b[1], b[2]); if (!p || !q) throw userErr("One of those shifts changed. Close and try again."); const t = p[0]; p[0] = q[0]; q[0] = t; p[4] = q[4] = "changed"; });
+        await audit("schedule_edited", null, me().name + " switched " + a[0] + " (" + shiftWords(k1, a) + ") with " + b[0] + " (" + shiftWords(k2, b) + ")");
+        for (const [who, gets] of [[a[0], [k2, b]], [b[0], [k1, a]]]) { const st = staffFor(who); if (st && st.id !== S.meId) await notify(st.id, "change", null, "Your shift was switched. You now work " + shiftWords(gets[0], gets[1]) + "."); }
+        closeSheet(); toast("Shifts switched."); return;
+      }
+      const co = staffFor(b[0]);
+      const c = { type: "swap", requesterId: S.meId, status: co ? "confirming" : "pending", withId: co ? co.id : null, week: wk, date: k1, name: a[0], start: a[1], end: a[2], role: a[3] || "",
+        other: { date: k2, name: b[0], start: b[1], end: b[2], role: b[3] || "" }, note: note.value.trim(), createdAt: Date.now(), updatedAt: Date.now(), decidedBy: null };
+      const ref = await C("changes").add(c);
+      if (co) await notify(co.id, "change", { id: ref.id }, me().name + " wants to swap shifts: you'd work their " + shiftWords(k1, a) + " and they'd work your " + shiftWords(k2, b) + ". Answer on the Schedule tab.");
+      await audit("change_requested", null, me().name + " asked to swap " + shiftWords(k1, a) + " with " + b[0] + "'s " + shiftWords(k2, b));
+      closeSheet(); toast(co ? "Sent to " + co.name + " to accept. Then a manager approves." : "Sent to management. " + b[0] + " isn't in the app, so a manager will check with them.");
+    });
+    openSheet(el("div", { class: "sheet-h" }, el("h2", null, mgr ? "Switch shifts" : "Swap shifts"), el("span", { class: "sub" }, mgr ? "The two people trade shifts on the schedule." : "You'd work their shift and they'd work yours.")),
+      el("div", { class: "field" }, el("label", { for: "shFrom" }, mgr ? "This shift" : "Your shift"), fromSel),
+      el("div", { class: "field" }, el("label", { for: "shTo" }, mgr ? "Switch with" : "Their shift"), toSel), mgr ? null : note,
+      el("div", { class: "actions" }, save, el("button", { class: "btn ghost", type: "button", onclick: () => target ? shiftMenu(target[0], target[1]) : shiftMenu(date, x) }, "Back")));
+  }
+  function hoursRequestSheet(date, x) {
+    const err = el("div", { class: "err" });
+    const save = el("button", { class: "btn ok", type: "button" }, "Send to management");
+    save.onclick = busy(save, async () => {
+      const ns = $("shStart").value, ne = $("shEnd").value;
+      if (!ns || !ne || ns === ne) { err.textContent = "Set a start and end time."; return; }
+      if (ns === x[1] && ne === x[2]) { err.textContent = "Those are the hours you already have."; return; }
+      await C("changes").add({ type: "hours", requesterId: S.meId, status: "pending", withId: null, week: mondayOf(date), date, name: x[0], start: x[1], end: x[2], role: x[3] || "",
+        newStart: ns, newEnd: ne, note: $("shNote").value.trim(), createdAt: Date.now(), updatedAt: Date.now(), decidedBy: null });
+      await audit("change_requested", null, me().name + " asked to change " + shiftWords(date, x) + " to " + t12(ns) + "–" + t12(ne));
+      closeSheet(); toast("Sent. A manager will approve or deny it.");
+    });
+    openSheet(sheetHead(date, x), el("div", { class: "fgrid" }, timeField("shStart", "New start", x[1]), timeField("shEnd", "New end", x[2])),
+      el("textarea", { id: "shNote", rows: 2, maxlength: 200, placeholder: "Why? (optional, managers see this)" }), err,
+      el("div", { class: "actions" }, save, el("button", { class: "btn ghost", type: "button", onclick: () => shiftMenu(date, x) }, "Back")));
+  }
+  // answers
+  async function answerSwap(c, yes) {
+    await D("changes", c.id).update({ status: yes ? "pending" : "declined", answeredAt: Date.now(), updatedAt: Date.now() });
+    await notify(c.requesterId, "change", c, me().name + (yes ? " accepted your swap for " + dayShort(c.date) + ". Waiting on management." : " can't swap shifts with you on " + dayShort(c.date) + "."));
+    toast(yes ? "Accepted. A manager will approve it." : "Declined.");
+  }
+  async function decideChange(c, ok) {
+    if (ok) {
+      await editSchedule(c.week, (days) => {
+        const p = findShift(days, c.date, c.name, c.start, c.end); if (!p) throw userErr("That shift changed on the schedule since the request. Deny it and ask them to send a new one.");
+        if (c.type === "hours") { p[1] = c.newStart; p[2] = c.newEnd; p[4] = "changed"; return; }
+        const q = findShift(days, c.other.date, c.other.name, c.other.start, c.other.end); if (!q) throw userErr("The other shift changed on the schedule since the request. Deny it and ask them to send a new one.");
+        const t = p[0]; p[0] = q[0]; q[0] = t; p[4] = q[4] = "changed";
+      });
+    }
+    await D("changes", c.id).update({ status: ok ? "approved" : "denied", decidedBy: S.meId, decidedAt: Date.now(), updatedAt: Date.now() });
+    const what = c.type === "swap" ? "swap of " + shiftWords(c.date, [c.name, c.start, c.end]) + " with " + c.other.name : "new hours for " + dayShort(c.date) + " (" + t12(c.newStart) + "–" + t12(c.newEnd) + ")";
+    await notify(c.requesterId, "change", c, (ok ? "Approved: your " : "Denied: your ") + what + (ok ? " is on the schedule now." : " wasn't approved."));
+    if (c.withId) await notify(c.withId, "change", c, (ok ? "Approved: you now work " + shiftWords(c.date, [c.name, c.start, c.end]) + " instead of " + shiftWords(c.other.date, [c.other.name, c.other.start, c.other.end]) + "." : "The swap with " + nameOf(c.requesterId) + " on " + dayShort(c.date) + " wasn't approved."));
+    await audit(ok ? "change_approved" : "change_denied", null, me().name + (ok ? " approved " : " denied ") + nameOf(c.requesterId) + "'s " + what);
+    toast(ok ? "Approved. The schedule is updated." : "Denied.");
+  }
+  const pendingChanges = () => S.changes.filter(c => ["confirming", "pending"].includes(c.status) && isFuture({ date: c.date, start: c.start, end: c.end })).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  function changeCard(c) {
+    const kids = [el("div", { class: "line" }, el("b", null, nameOf(c.requesterId)), c.type === "swap" ? " wants to swap shifts" : " wants different hours"),
+      c.type === "swap"
+        ? el("div", { class: "line" }, c.name + ": " + shiftWords(c.date, [c.name, c.start, c.end]), el("br"), c.other.name + ": " + shiftWords(c.other.date, [c.other.name, c.other.start, c.other.end]))
+        : el("div", { class: "line" }, dayShort(c.date) + ": " + t12(c.start) + "–" + t12(c.end) + " → ", el("b", null, t12(c.newStart) + "–" + t12(c.newEnd))),
+      c.note ? el("div", { class: "memo" }, "Note: " + c.note) : null,
+      c.status === "confirming" ? el("div", { class: "hint" }, "Waiting for " + nameOf(c.withId) + " to accept. You can still decide now.") : c.type === "swap" && !c.withId ? el("div", { class: "hint" }, c.other.name + " isn't in the app. Check with them before approving.") : null];
+    const yes = el("button", { class: "btn ok", type: "button" }, "Approve"); yes.onclick = busy(yes, () => decideChange(c, true));
+    return el("div", { class: "panel", style: "gap:8px" }, kids, el("div", { class: "actions" }, yes, twoTap("Deny", "Tap again to deny", "no", () => decideChange(c, false))));
+  }
   function renderSchedUpload() {
     $("schedUp").hidden = !isMgr();
     if (!isMgr()) return;
@@ -1403,6 +1596,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const dates = Object.keys(r.days).sort();
     const nS = dates.reduce((a, k) => a + r.days[k].shifts.length, 0), nO = dates.reduce((a, k) => a + r.days[k].off.length, 0);
     const keep = have ? Object.keys(have.days || {}).filter(k => !r.days[k]).sort() : [];
+    const edited = have ? dates.filter(k => have.days[k] && (have.days[k].shifts || []).some(y => y[4])) : [];
     const save = el("button", { class: "btn ok", type: "button" }, "Save schedule");
     save.onclick = busy(save, async () => {
       const days = { ...((have && have.days) || {}), ...r.days };
@@ -1418,6 +1612,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         el("span", null, nS + " shifts" + (nO ? " · " + nO + " time off" : "") + " · from " + d.fileName),
         el("span", { class: "hint" }, dates.map(k => DOW[parseDate(k).getDay()] + " " + r.days[k].shifts.length).join(" · ")),
         r.missing.length ? el("span", { class: "memo" }, "Not in this PDF: " + r.missing.join(", ") + ". " + (r.missing.includes("Sunday") ? "The right edge of the page is probably cut off. Print in landscape or scale it down so all 7 days fit, or upload a second PDF that has the missing day; it gets added to this week." : "Upload a PDF that has those days and they get added to this week.")) : null,
+        edited.length ? el("span", { class: "memo" }, "Shifts were changed in the app on " + edited.map(k => DOW[parseDate(k).getDay()]).join(", ") + ". Saving replaces those days with the PDF, so make sure the PDF has the same changes.") : null,
         have ? el("span", { class: "hint" }, "This week is already posted. Saving replaces " + dates.map(k => DOW[parseDate(k).getDay()]).join(", ") + (keep.length ? " and keeps " + keep.map(k => DOW[parseDate(k).getDay()]).join(", ") + " as is." : ".")) : null),
       el("div", { class: "actions" }, save, cancel)));
   }
@@ -1450,10 +1645,29 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const q = ($("schedFind") && $("schedFind").value || "").trim().toLowerCase();
     const find = el("div", { class: "field", style: "margin-bottom:10px" }, el("input", { type: "search", id: "schedFind", placeholder: "Find someone", "aria-label": "Find someone on the schedule", value: q, autocomplete: "off" }));
     const out = [wkbar, daybar, find];
+    // shift change requests: ones waiting on me, and mine
+    const toAnswer = S.changes.filter(c => c.withId === S.meId && c.status === "confirming" && isFuture({ date: c.date, start: c.start, end: c.end }));
+    const mineCh = S.changes.filter(c => c.requesterId === S.meId && (["confirming", "pending"].includes(c.status) || (c.updatedAt || 0) > Date.now() - 3 * 864e5) && isFuture({ date: c.date, start: c.start, end: c.end }));
+    if (toAnswer.length || (!q && mineCh.length)) {
+      out.push(el("h3", { class: "sec", style: "margin-top:4px" }, "Shift changes"));
+      for (const c of toAnswer) {
+        const yes = el("button", { class: "btn ok", type: "button" }, "Accept swap"); yes.onclick = busy(yes, () => answerSwap(c, true));
+        out.push(el("div", { class: "panel", style: "gap:8px;margin-bottom:8px" }, el("div", { class: "line" }, el("b", null, nameOf(c.requesterId)), " wants to swap with you"),
+          el("div", { class: "line" }, "You'd work " + shiftWords(c.date, [c.name, c.start, c.end]), el("br"), "instead of " + shiftWords(c.other.date, [c.other.name, c.other.start, c.other.end])),
+          el("div", { class: "actions" }, yes, twoTap("Decline", "Tap again to decline", "no", () => answerSwap(c, false)))));
+      }
+      for (const c of mineCh) {
+        const st = { confirming: "Waiting for " + nameOf(c.withId), pending: "Waiting on management", approved: "Approved", denied: "Denied", declined: nameOf(c.withId) + " declined", cancelled: "Cancelled" }[c.status] || c.status;
+        out.push(el("div", { class: "panel", style: "gap:8px;margin-bottom:8px" },
+          el("div", { class: "line" }, c.type === "swap" ? "Swap " + shiftWords(c.date, [c.name, c.start, c.end]) + " with " + c.other.name + " (" + shiftWords(c.other.date, [c.other.name, c.other.start, c.other.end]) + ")" : "New hours for " + dayShort(c.date) + ": " + t12(c.newStart) + "–" + t12(c.newEnd)),
+          el("div", { class: "line" }, el("span", { class: "badge " + (c.status === "approved" ? "b-ok" : ["denied", "declined"].includes(c.status) ? "b-bad" : c.status === "cancelled" ? "b-gone" : "b-wait") }, st)),
+          ["confirming", "pending"].includes(c.status) ? el("div", { class: "actions" }, twoTap("Cancel request", "Tap again to cancel", "no", async () => { await D("changes", c.id).update({ status: "cancelled", updatedAt: Date.now() }); if (c.withId && c.status === "confirming") await notify(c.withId, "change", c, nameOf(c.requesterId) + " cancelled the swap request for " + dayShort(c.date) + "."); toast("Request cancelled."); })) : null));
+      }
+    }
     // your own week, when your app name matches the schedule
     const mine = dates.flatMap(k => ((days[k] && days[k].shifts) || []).filter(x => isMe(x[0])).map(x => [k, x]));
     if (!q && mine.length) out.push(el("h3", { class: "sec", style: "margin-top:4px" }, "Your week"),
-      el("div", { class: "slist" }, mine.map(([k, x]) => shiftRow(dayShort(k), x[1], x[2], niceRole(x[3]), false, k, x[3]))));
+      el("div", { class: "slist" }, mine.map(([k, x]) => shiftRow(dayShort(k), niceRole(x[3]), x, k, { you: false }))));
     else if (!q && !onSchedule(me())) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, isMgr()
       ? "Your account isn't linked to a name on the schedule yet. Set \"Name on schedule\" on your profile in Manage → Staff."
       : "Not seeing your shifts? Ask a manager to link your account to your name on the schedule."));
@@ -1467,14 +1681,14 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       for (const k of dates) for (const x of ((days[k] && days[k].shifts) || [])) if (x[0].toLowerCase().includes(q)) (hits[x[0]] = hits[x[0]] || []).push([k, x]);
       const names = Object.keys(hits).sort();
       out.push(names.length ? el("div", { class: "list" }, names.map(n => el("div", null, el("h3", { class: "sec", style: "margin-top:4px" }, n + " · " + hits[n].length + " shift" + (hits[n].length > 1 ? "s" : "")),
-        el("div", { class: "slist" }, hits[n].map(([k, x]) => shiftRow(dayShort(k), x[1], x[2], niceRole(x[3]), isMe(x[0]), isMe(x[0]) ? k : null, x[3])))))) : empty("No one by that name this week"));
+        el("div", { class: "slist" }, hits[n].map(([k, x]) => shiftRow(dayShort(k), niceRole(x[3]), x, k)))))) : empty("No one by that name this week"));
     } else if (day) {
       const list = days[day].shifts || [];
       const groups = [["Opening", x => x[1] < "11:00"], ["Mid", x => x[1] >= "11:00" && x[1] < "14:30"], ["Closing", x => x[1] >= "14:30"]];
       out.push(el("h3", { class: "sec", style: "margin-top:4px" }, FULLDAY[parseDate(day).getDay()] + " · " + list.length + " working"));
       for (const [label, f] of groups) {
         const g = list.filter(f); if (!g.length) continue;
-        out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, label + " · " + g.length), el("div", { class: "slist" }, g.map(x => shiftRow(x[0], x[1], x[2], niceRole(x[3]), isMe(x[0]), isMe(x[0]) ? day : null, x[3], true))));
+        out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, label + " · " + g.length), el("div", { class: "slist" }, g.map(x => shiftRow(x[0], niceRole(x[3]), x, day, { person: true }))));
       }
       const off = days[day].off || [];
       if (off.length) out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, "Time off · " + off.length), el("div", { class: "slist" }, off.map(x =>
@@ -1885,8 +2099,9 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         requesterSummary(r), detToggle(key), openDet.has(key) ? personDetails(r.assignedTo, r) : null] });
   }
   function renderApprovals() {
-    const conf = needsConfirm(), list = pendingApprovals(), { up, past } = approvedSets();
-    $("apPendN").textContent = list.length ? list.length + " waiting" : "none";
+    const conf = needsConfirm(), list = pendingApprovals(), { up, past } = approvedSets(), chg = pendingChanges();
+    $("apPendN").textContent = list.length + chg.length ? list.length + chg.length + " waiting" : "none";
+    $("chgBox").hidden = !chg.length; $("chgList").replaceChildren(...chg.map(changeCard));
     $("apApprN").textContent = up.length + " coming up";
     $("apConfN").textContent = conf.length ? conf.length + " to check" : "none";
     $("ap-pending").hidden = apTab !== "pending"; $("ap-approved").hidden = apTab !== "approved"; $("ap-confirm").hidden = apTab !== "confirm";
@@ -2744,7 +2959,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     $("pipAlerts").hidden = !unread; $("pipAlerts").textContent = unread;
     const chatN = convsForMe().reduce((a, [c]) => a + unreadIn(c), 0);
     $("pipChat").hidden = !chatN || (S.view === "chat" && !!S.conv && chatN === unreadIn(S.conv)); $("pipChat").textContent = chatN;
-    const pend = isMgr() ? pendingApprovals().filter(r => r.status === "review" || (r.status === "open" && S.vols.some(v => v.reqId === r.id))).length + needsConfirm().length : 0;
+    const pend = isMgr() ? pendingApprovals().filter(r => r.status === "review" || (r.status === "open" && S.vols.some(v => v.reqId === r.id))).length + needsConfirm().length + pendingChanges().filter(c => c.status === "pending").length : 0;
     $("pipManage").hidden = !pend; $("pipManage").textContent = pend;
     if (S.view === "manage" && !canManage()) return setView("open");
     if (S.view === "manage" && isLead() && S.mview !== "reports") setMView("reports");
@@ -2769,7 +2984,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   let loadTimer = null;
   function startSubs() {
     S.unsubs.forEach(u => { try { u(); } catch (e) {} }); S.unsubs = [];
-    Object.assign(S, { staff: {}, staffReady: false, settings: { coverMap: {} }, settingsExists: false, requests: [], vols: [], inbox: [], logs: [], msgs: [], reads: {}, scheds: [], schedWeek: null, schedDay: null, schedDraft: null });
+    Object.assign(S, { staff: {}, staffReady: false, settings: { coverMap: {} }, settingsExists: false, requests: [], vols: [], inbox: [], logs: [], msgs: [], reads: {}, scheds: [], changes: [], schedWeek: null, schedDay: null, schedDraft: null });
     S.screen = "msg"; msg(S.test ? "Loading test mode…" : "Loading the shift board…");
     $("statusNote").hidden = true;
     const db = S.db, p = ns();
@@ -2791,6 +3006,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     S.unsubs.push(db.collection(p + "inbox").orderBy("ts", "desc").limit(500).onSnapshot(snap => { S.inbox = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, fail));
     S.unsubs.push(db.collection(p + "shift_audit_logs").orderBy("ts", "desc").limit(300).onSnapshot(snap => { S.logs = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, fail));
     S.unsubs.push(db.collection(p + "messages").orderBy("ts", "desc").limit(500).onSnapshot(snap => { S.msgs = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, fail));
+    S.unsubs.push(db.collection(p + "changes").onSnapshot(snap => { S.changes = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, fail));
     S.unsubs.push(db.collection(p + "schedules").onSnapshot(snap => { S.scheds = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.id.localeCompare(b.id)); render(); }, fail));
     S.unsubs.push(db.collection(p + "chatread").onSnapshot(snap => { const r = {}; for (const d of snap.docs) r[d.id] = d.data(); S.reads = r; render(); }, fail));
   }

@@ -10,7 +10,7 @@
 // - Writes go through per-collection rules below. Test-mode data ("t_" collections) is open to
 //   managers and admins only, and never touches live data.
 
-const LIVE_COLS = ["staff", "settings", "requests", "volunteers", "inbox", "shift_audit_logs", "messages", "chatread", "schedules"];
+const LIVE_COLS = ["staff", "settings", "requests", "volunteers", "inbox", "shift_audit_logs", "messages", "chatread", "schedules", "changes"];
 const SCHEDULE_WEEKS_KEPT = 8; // weekly schedules older than this are cleared by the nightly cleanup
 const TEST_PREFIX = "t_";
 const SESSION_DAYS = 30;
@@ -141,6 +141,7 @@ function filterDoc(me, col, id, d) {
 function canRead(me, col, id, d) {
   switch (col) {
     case "staff": case "settings": case "requests": case "schedules": return true;
+    case "changes": return sees(me) || d.requesterId === me.id || d.withId === me.id;
     case "volunteers": return sees(me) || d.staffId === me.id;
     case "inbox": return d.to === me.id;
     case "messages": return d.conv === "team" || (typeof d.conv === "string" && d.conv.startsWith("dm:") && d.conv.split(":").slice(1).includes(me.id));
@@ -203,6 +204,23 @@ const PIN_KEYS = ["pinHash", "pinSalt", "pinTemp"];
 function checkWrite(me, op, col, id, cur, patch, next) {
   const mgr = isMgr(me);
   switch (col) {
+    case "changes": { // requests to change hours or swap shifts on the uploaded schedule
+      if (op === "delete") fail(403, "Change requests can't be deleted.", "forbidden");
+      if (op === "add") {
+        if (next.requesterId !== me.id) fail(403, "You can only ask to change your own shift.", "forbidden");
+        if (!["hours", "swap"].includes(next.type) || !next.date || !next.name || !next.start || !next.end) fail(400, "That change request is missing details.", "invalid");
+        if (next.type === "hours" && (!next.newStart || !next.newEnd)) fail(400, "Pick the new hours.", "invalid");
+        if (next.type === "swap" && (!next.other || !next.other.name)) fail(400, "Pick the shift to swap with.", "invalid");
+        const want = next.type === "swap" && next.withId ? "confirming" : "pending";
+        if (next.status !== want || next.decidedBy) fail(400, "New change requests start " + want + ".", "invalid");
+        return;
+      }
+      if (!cur) fail(404, "That change request doesn't exist.", "missing");
+      if (mgr) return;
+      if (cur.requesterId === me.id && onlyKeys(patch, ["status", "updatedAt"]) && patch.status === "cancelled" && ["confirming", "pending"].includes(cur.status)) return;
+      if (cur.withId === me.id && cur.status === "confirming" && onlyKeys(patch, ["status", "updatedAt", "answeredAt"]) && ["pending", "declined"].includes(patch.status)) return;
+      fail(403, "You can't change this request.", "forbidden");
+    }
     case "schedules":
       if (!mgr) fail(403, "Only managers can upload schedules.", "forbidden");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) fail(400, "Schedules are saved by week (the Monday's date).", "invalid");
@@ -387,6 +405,12 @@ async function deliverPushes(env, pushes, origin) {
 // Who hears about each change. Only live data; test mode never sends notifications.
 async function pushesFor(env, me, op, col, id, cur, next) {
   const out = [];
+  if (col === "changes" && next && next.status === "pending" && (!cur || cur.status !== "pending")) {
+    const all = await listCol(env, "staff"), who = all.find(s => s.id === next.requesterId);
+    const what = next.type === "swap" ? "wants to swap " + next.date + " with " + ((next.other && next.other.name) || "a coworker") : "wants different hours on " + next.date;
+    for (const s of all) if (s.active !== false && isMgr(s) && s.id !== me.id)
+      out.push({ to: s.id, data: { title: "Shift change to approve", body: (who ? who.name : "Someone") + " " + what, tag: "change-" + id, view: "manage" } });
+  }
   if (col === "schedules" && op !== "delete" && !cur) { // first upload of a week, not every fix-up
     const all = await listCol(env, "staff");
     const wk = new Date(id + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -394,7 +418,7 @@ async function pushesFor(env, me, op, col, id, cur, next) {
       out.push({ to: s.id, data: { title: "New schedule posted", body: "The schedule for the week of " + wk + " is up.", tag: "sched-" + id, view: "sched" } });
   }
   if (col === "inbox" && op === "add") {
-    const view = next.kind === "confirm" ? "alerts" : "mine";
+    const view = next.kind === "confirm" ? "alerts" : next.kind === "change" ? "sched" : "mine";
     out.push({ to: next.to, data: { title: next.kind === "confirm" ? "Please confirm a cover" : "DC SH!FTZ", body: next.text, tag: "inbox-" + (next.reqId || id), view } });
   }
   if (col === "requests" && next && next.status === "open" && (op === "add" || (cur && cur.status !== "open"))) {

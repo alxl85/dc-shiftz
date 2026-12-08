@@ -129,6 +129,10 @@ nav.bottom button.req .plus svg{stroke:var(--accent-ink);width:20px;height:20px}
 .srow2 .rl{font-size:12px;color:var(--muted);grid-column:1}
 .srow2 .tm{font-family:var(--font-mono);font-size:13px;grid-row:1 / span 2;grid-column:2;text-align:right;white-space:nowrap}
 .srow2.me{background:var(--accent-soft)}
+button.srow2{width:100%;border-left:0;border-right:0;border-bottom:0;background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}
+button.srow2.me{background:var(--accent-soft)}
+button.srow2:first-child{border-top:0}
+.srow2 .go{font-size:12px;font-weight:700;color:var(--accent-deep,var(--ink));grid-column:1 / -1}
 .sched-up{display:grid;gap:10px;margin-bottom:14px}
 .sched-up .pv{display:grid;gap:4px;font-size:14px}
 h3.sec{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:22px 0 8px;font-weight:700}
@@ -385,7 +389,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.2.0</span>
+      <span class="ver">v2.2.1</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -568,6 +572,13 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         <form class="panel" id="staffForm" hidden novalidate>
           <span class="flabel" id="sfTitle">New employee</span>
           <div class="field"><label for="sfName">Name or nickname</label><input id="sfName" maxlength="30" autocomplete="off"></div>
+          <div class="field">
+            <label for="sfSched">Name on schedule</label>
+            <input id="sfSched" maxlength="60" autocomplete="off" list="sfSchedList" placeholder="First Last, as on the schedule">
+            <datalist id="sfSchedList"></datalist>
+            <div class="chips" id="sfSchedSug"></div>
+            <span class="hint">Links this account to their shifts on the uploaded schedule, so they see their week and can tap a shift to request cover.</span>
+          </div>
           <div class="field">
             <span class="flabel">Role</span>
             <div class="seg">
@@ -1272,9 +1283,12 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   const mondayOf = (ds) => { const d = parseDate(ds); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dstr(d); };
   const plusDays = (ds, n) => { const d = parseDate(ds); d.setDate(d.getDate() + n); return dstr(d); };
   const dayShort = (ds) => { const d = parseDate(ds); return DOW[d.getDay()] + " " + MON[d.getMonth()] + " " + d.getDate(); };
+  const schedNames = () => [...new Set(S.scheds.flatMap(w => Object.values(w.days || {}).flatMap(d => (d.shifts || []).map(x => x[0]))))].sort((a, b) => a.localeCompare(b));
+  const linkOf = (s) => (s && (s.schedName || s.name) || "").trim().toLowerCase(); // linked name, or the app name when it already matches
+  const onSchedule = (s) => { const n = linkOf(s); return schedNames().some(x => x.toLowerCase() === n); };
   const ROLE_WORDS = { INVMGR: "Inventory manager", ASM: "Assistant store manager", GM: "General manager", SM: "Store manager" };
   const niceRole = (r) => { r = String(r || "").replace(/\d+$/, "").trim(); return ROLE_WORDS[r] || (r ? r.charAt(0) + r.slice(1).toLowerCase() : ""); };
-  const myName = () => (me() && (me().schedName || me().name) || "").trim().toLowerCase();
+  const myName = () => linkOf(me());
   const isMe = (name) => !!me() && name.toLowerCase() === myName();
   function schedWeekNow() {
     const ids = S.scheds.map(w => w.id); if (!ids.length) return null;
@@ -1282,9 +1296,32 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const cur = mondayOf(todayStr());
     return ids.includes(cur) ? cur : (ids.find(id => id > cur) || ids[ids.length - 1]);
   }
-  function shiftRow(name, start, end, sub, mine) {
-    return el("div", { class: "srow2" + (mine ? " me" : "") }, el("span", { class: "nm" }, name, mine ? el("span", { class: "badge b-ok", style: "margin-left:6px" }, "You") : null),
-      el("span", { class: "tm" }, t12(start) + "–" + t12(end)), sub ? el("span", { class: "rl" }, sub) : null);
+  function shiftRow(name, start, end, sub, mine, date, role) {
+    const kids = [el("span", { class: "nm" }, name, mine ? el("span", { class: "badge b-ok", style: "margin-left:6px" }, "You") : null),
+      el("span", { class: "tm" }, t12(start) + "–" + t12(end)), sub ? el("span", { class: "rl" }, sub) : null];
+    const r = date && { date, start, end };
+    if (!r || !isFuture(r)) return el("div", { class: "srow2" + (mine ? " me" : "") }, kids);
+    // your own upcoming shift: tap it to ask for cover (or see the request you already made)
+    const asked = myRequestFor(r);
+    kids.push(el("span", { class: "go" }, asked ? "Cover requested · see My shifts ›" : "Need cover? Tap to request ›"));
+    return el("button", { type: "button", class: "srow2 me", onclick: () => asked ? setView("mine") : requestFromSchedule(r, role) }, kids);
+  }
+  const myRequestFor = (r) => S.requests.find(x => x.requesterId === S.meId && !isExtra(x) && x.date === r.date && ["open", "confirming", "review", "approved"].includes(x.status) && x.start < r.end && r.start < x.end);
+  function posFromRole(role) {
+    const r = String(role || "").toUpperCase();
+    const want = /BUD/.test(r) ? "Budtender" : /RECEP/.test(r) ? "Reception" : /INV/.test(r) ? "Inventory" : /FULFILL|ONLINE/.test(r) ? "Online" : null;
+    return want && [...$("rPos").options].some(o => o.value === want) ? want : null;
+  }
+  function requestFromSchedule(r, role) {
+    setView("request");
+    $("rKindCover").checked = true; $("rArranged").checked = false; $("arrangedBox").hidden = true;
+    $("rDate").value = r.date;
+    const type = Object.keys(PRESET).find(k => PRESET[k].start === r.start && PRESET[k].end === r.end) || "custom";
+    $({ morning: "rTypeM", close: "rTypeC", custom: "rTypeX" }[type]).checked = true;
+    if (type === "custom") { $("rStart").value = r.start; $("rEnd").value = r.end; }
+    const pos = posFromRole(role); if (pos) $("rPos").value = pos;
+    syncType(); syncKind(); fillWith();
+    toast("Filled in from your " + dayShort(r.date) + " shift. Check it and send.");
   }
   function renderSchedUpload() {
     $("schedUp").hidden = !isMgr();
@@ -1344,30 +1381,29 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const out = [wkbar, daybar, find];
     // your own week, when your app name matches the schedule
     const mine = dates.flatMap(k => ((days[k] && days[k].shifts) || []).filter(x => isMe(x[0])).map(x => [k, x]));
-    const pickMe = () => { // a one-time "which one is you?" when the app name and schedule name differ (Alex vs Alexander Logan)
-      const names = [...new Set(dates.flatMap(k => ((days[k] && days[k].shifts) || []).map(x => x[0])))].sort((a, b) => a.localeCompare(b));
-      const sel = el("select", { "aria-label": "Your name on the schedule" }, el("option", { value: "" }, "Which one is you?"), names.map(n => el("option", { value: n }, n)));
-      sel.onchange = busy(sel, async () => { if (!sel.value) return; await D("staff", S.meId).update({ schedName: sel.value }); toast("Got it. Your shifts now show at the top."); });
-      return el("div", { class: "field", style: "margin-bottom:10px" }, el("label", null, "Show my own shifts"), sel);
-    };
-    const notMe = me().schedName ? el("button", { class: "linkbtn", type: "button", onclick: busy(el("span"), async () => { await D("staff", S.meId).update({ schedName: null }); }) }, "Not you?") : null;
-    if (!q && mine.length) out.push(el("h3", { class: "sec", style: "margin-top:4px;display:flex;justify-content:space-between;align-items:center" }, "Your week", notMe),
-      el("div", { class: "slist" }, mine.map(([k, x]) => shiftRow(dayShort(k), x[1], x[2], niceRole(x[3]), false))));
-    else if (!q && me().schedName) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, "You (" + me().schedName + ") aren't on this week's schedule. ", notMe));
-    else if (!q) out.push(pickMe());
+    if (!q && mine.length) out.push(el("h3", { class: "sec", style: "margin-top:4px" }, "Your week"),
+      el("div", { class: "slist" }, mine.map(([k, x]) => shiftRow(dayShort(k), x[1], x[2], niceRole(x[3]), false, k, x[3]))));
+    else if (!q && !onSchedule(me())) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, isMgr()
+      ? "Your account isn't linked to a name on the schedule yet. Set \"Name on schedule\" on your profile in Manage → Staff."
+      : "Not seeing your shifts? Ask a manager to link your account to your name on the schedule."));
+    if (isMgr() && !q) {
+      const unl = activeStaff().filter(x => !onSchedule(x));
+      if (unl.length && schedNames().length) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, unl.length + " active " + (unl.length === 1 ? "person isn't" : "people aren't") + " linked to a schedule name. ",
+        el("button", { class: "linkbtn", type: "button", onclick: () => { setView("manage"); setMView("staff"); } }, "Link in Staff ›")));
+    }
     if (q) {
       const hits = {};
       for (const k of dates) for (const x of ((days[k] && days[k].shifts) || [])) if (x[0].toLowerCase().includes(q)) (hits[x[0]] = hits[x[0]] || []).push([k, x]);
       const names = Object.keys(hits).sort();
       out.push(names.length ? el("div", { class: "list" }, names.map(n => el("div", null, el("h3", { class: "sec", style: "margin-top:4px" }, n + " · " + hits[n].length + " shift" + (hits[n].length > 1 ? "s" : "")),
-        el("div", { class: "slist" }, hits[n].map(([k, x]) => shiftRow(dayShort(k), x[1], x[2], niceRole(x[3]), isMe(x[0]))))))) : empty("No one by that name this week"));
+        el("div", { class: "slist" }, hits[n].map(([k, x]) => shiftRow(dayShort(k), x[1], x[2], niceRole(x[3]), isMe(x[0]), isMe(x[0]) ? k : null, x[3])))))) : empty("No one by that name this week"));
     } else if (day) {
       const list = days[day].shifts || [];
       const groups = [["Opening", x => x[1] < "11:00"], ["Mid", x => x[1] >= "11:00" && x[1] < "14:30"], ["Closing", x => x[1] >= "14:30"]];
       out.push(el("h3", { class: "sec", style: "margin-top:4px" }, FULLDAY[parseDate(day).getDay()] + " · " + list.length + " working"));
       for (const [label, f] of groups) {
         const g = list.filter(f); if (!g.length) continue;
-        out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, label + " · " + g.length), el("div", { class: "slist" }, g.map(x => shiftRow(x[0], x[1], x[2], niceRole(x[3]), isMe(x[0])))));
+        out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, label + " · " + g.length), el("div", { class: "slist" }, g.map(x => shiftRow(x[0], x[1], x[2], niceRole(x[3]), isMe(x[0]), isMe(x[0]) ? day : null, x[3]))));
       }
       const off = days[day].off || [];
       if (off.length) out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, "Time off · " + off.length), el("div", { class: "slist" }, off.map(x =>
@@ -1859,6 +1895,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     $("sfRoleA").closest(".seg").style.gridTemplateColumns = isAdmin() ? "repeat(2,minmax(0,1fr))" : "";
     $("sfTitle").textContent = s ? "Edit " + s.name : "New employee";
     $("sfName").value = s ? s.name : "";
+    $("sfSched").value = (s && s.schedName) || "";
+    fillSchedPick(s);
     (s && s.role === "admin" ? $("sfRoleA") : s && s.role === "management" ? $("sfRoleM") : s && s.role === "lead" ? $("sfRoleL") : $("sfRoleE")).checked = true;
     posToggles(s ? (mainOf(s) || "Budtender") : "Budtender", s ? crossOf(s) : []);
     syncRoleFields();
@@ -1893,6 +1931,16 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     }
     $("staffForm").hidden = false; $("staffForm").scrollIntoView({ block: "start", behavior: "smooth" });
   }
+  function fillSchedPick(s) {
+    const names = schedNames(), taken = new Set(activeStaff().filter(x => !s || x.id !== s.id).map(linkOf));
+    $("sfSchedList").replaceChildren(...names.filter(n => !taken.has(n.toLowerCase())).map(n => el("option", { value: n })));
+    // suggest names that start like their app name (Alex → Alexander Logan), when not linked yet
+    const first = ($("sfName").value.trim().split(/\s+/)[0] || "").toLowerCase();
+    const sug = !$("sfSched").value && first.length >= 2 ? names.filter(n => !taken.has(n.toLowerCase()) && n.toLowerCase().startsWith(first)).slice(0, 4) : [];
+    $("sfSchedSug").replaceChildren(...sug.map(n => el("button", { class: "btn sm", type: "button", onclick: () => { $("sfSched").value = n; $("sfSchedSug").replaceChildren(); } }, n)));
+  }
+  $("sfName").addEventListener("input", () => fillSchedPick(S.editingId ? S.staff[S.editingId] : null));
+  $("sfSched").addEventListener("input", () => fillSchedPick(S.editingId ? S.staff[S.editingId] : null));
   function showCode(name, c) {
     hidePanels(); $("codeFor").textContent = "One-time code for " + name;
     $("codeVal").textContent = c; $("codeCard").hidden = false; $("codeCard").scrollIntoView({ block: "nearest" });
@@ -1910,6 +1958,10 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const positions = [main, ...cross];
     const posText = mgrRole ? "all positions" : main + (cross.length ? ", cross-trained: " + cross.join(", ") : "");
     if (!name) return (err.textContent = "Add a name or nickname.");
+    const schedName = $("sfSched").value.trim().replace(/\s+/g, " ") || null;
+    const known = schedName && schedNames().find(n => n.toLowerCase() === schedName.toLowerCase());
+    const sclash = schedName && activeStaff().find(x => x.id !== S.editingId && linkOf(x) === schedName.toLowerCase());
+    if (sclash) return (err.textContent = sclash.name + " is already linked to " + schedName + " on the schedule.");
     const clash = activeStaff().find(s => s.name.toLowerCase() === name.toLowerCase() && s.id !== S.editingId);
     if (clash) return (err.textContent = "Someone is already called " + clash.name + ". Add an initial so people can tell them apart.");
     const btn = $("sfSave"); btn.disabled = true;
@@ -1919,20 +1971,20 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         if (isAdminRole(s) && !isAdmin()) { err.textContent = "Only an admin can change an admin account."; return; }
         if (s.id === S.meId && isAdminRole(s) && role !== "admin" && activeStaff().filter(x => isAdminRole(x)).length <= 1) { err.textContent = "You're the only admin. Make someone else an admin before changing your own role."; return; }
         if (s.id === S.meId && !["management", "admin"].includes(role) && activeStaff().filter(x => isMgrRole(x)).length <= 1) { err.textContent = "You're the only manager. Add another manager before changing your own role."; return; }
-        await D("staff", s.id).update({ name, role, main, cross, positions });
-        await audit("staff_updated", null, me().name + " updated " + name + ": " + roleLabel(role) + ", " + posText);
+        await D("staff", s.id).update({ name, role, main, cross, positions, schedName: known || schedName });
+        await audit("staff_updated", null, me().name + " updated " + name + ": " + roleLabel(role) + ", " + posText + ((s.schedName || null) !== (known || schedName) ? ", schedule name: " + (known || schedName || "none") : ""));
         $("staffForm").hidden = true; toast("Saved.");
       } else {
         const c = $("sfCode").value;
         if (!isCode(c)) { err.textContent = "The one-time code needs exactly 5 digits."; return; }
         if (S.test) {
           const salt = newSalt();
-          await C("staff").add({ name, role, main, cross, positions, pinSalt: salt, pinHash: await hashPin(salt, c), pinTemp: false, active: true, createdAt: Date.now(), createdBy: S.meId });
+          await C("staff").add({ name, role, main, cross, positions, schedName: known || schedName, pinSalt: salt, pinHash: await hashPin(salt, c), pinTemp: false, active: true, createdAt: Date.now(), createdBy: S.meId });
           await audit("staff_added", null, me().name + " added " + name + " (" + roleLabel(role) + ", " + posText + ")");
           showCode(name, c);
         } else {
           try {
-            const r = await api.call("/api/staff", { data: { name, role, main, cross }, code: c });
+            const r = await api.call("/api/staff", { data: { name, role, main, cross, schedName: known || schedName }, code: c });
             await S.db.sync(); showCode(name, r.code);
           } catch (x) { err.textContent = x.userMsg || "Couldn't save. Try again."; return; }
         }
@@ -2006,6 +2058,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
             s.role === "admin" ? el("span", { class: "badge b-ok" }, "Admin") : s.role === "management" ? el("span", { class: "badge b-wait" }, "Mgmt") : s.role === "lead" ? el("span", { class: "badge b-open" }, "Lead") : null,
             posChips(s),
             s.pinTemp && !S.test ? el("span", { class: "badge b-open" }, "Code not set") : null,
+            s.active !== false && S.scheds.length && !onSchedule(s) ? el("span", { class: "badge b-gone" }, "Not linked") : null,
             rec.noShows ? el("span", { class: "badge b-bad" }, rec.noShows + " no-show" + (rec.noShows > 1 ? "s" : "")) : null,
             s.active === false ? el("span", { class: "badge b-gone" }, "Inactive") : null)),
         el("span", { class: "hint" }, "›"));

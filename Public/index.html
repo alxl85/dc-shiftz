@@ -102,6 +102,7 @@ main.app{padding-bottom:calc(var(--nav-h) + 24px + env(safe-area-inset-bottom,0p
 nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 nav.bottom .in{max-width:760px;margin:0 auto;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;height:var(--nav-h)}
 nav.bottom button{background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;position:relative;min-width:0;padding:0 2px}
+@media (max-width:350px){nav.bottom button{font-size:10px;letter-spacing:-.01em}}
 nav.bottom button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav.bottom button[aria-current="page"]{color:var(--ink)}
 nav.bottom button[aria-current="page"] svg{stroke:var(--accent)}
@@ -112,6 +113,24 @@ nav.bottom button.req .plus svg{stroke:var(--accent-ink);width:20px;height:20px}
 .view-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:18px;margin-bottom:10px;flex-wrap:wrap}
 .view-head h2{font-family:var(--font-display);font-weight:600;font-size:18px;margin:0}
 .view-head .meta{font-size:13px;color:var(--muted)}
+.wkbar{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;align-items:center;gap:6px;margin-bottom:8px}
+.wkbar strong{text-align:center;font-size:15px}
+.wkbar .btn{padding:0;min-height:36px;font-size:18px}
+.daybar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:10px}
+.daybar button{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:6px 0;font-weight:600;font-size:12px;color:var(--ink);cursor:pointer;min-width:0;line-height:1.2}
+.daybar button b{display:block;font-family:var(--font-mono);font-size:15px}
+.daybar button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.daybar button:disabled{opacity:.4;cursor:default}
+.daybar button.today b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.slist{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.srow2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 12px;border-top:1px solid var(--line);align-items:center}
+.srow2:first-child{border-top:0}
+.srow2 .nm{font-weight:600;overflow-wrap:anywhere}
+.srow2 .rl{font-size:12px;color:var(--muted);grid-column:1}
+.srow2 .tm{font-family:var(--font-mono);font-size:13px;grid-row:1 / span 2;grid-column:2;text-align:right;white-space:nowrap}
+.srow2.me{background:var(--accent-soft)}
+.sched-up{display:grid;gap:10px;margin-bottom:14px}
+.sched-up .pv{display:grid;gap:4px;font-size:14px}
 h3.sec{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:22px 0 8px;font-weight:700}
 .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:10px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
@@ -366,7 +385,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.1.2</span>
+      <span class="ver">v2.2.0</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -379,6 +398,17 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       <div class="view-head"><h2>Open shifts</h2><span class="meta" id="openMeta"></span></div>
       <div class="legend"><span><i style="background:var(--u1)"></i>Within 2 h (call-off)</span><span><i style="background:var(--u2)"></i>Within 24 h</span><span><i style="background:var(--u3)"></i>Over 24 h</span></div>
       <div class="list" id="openList"></div>
+    </section>
+
+    <!-- SCHEDULE -->
+    <section id="v-sched" hidden>
+      <div class="view-head"><h2>Schedule</h2><span class="meta" id="schedMeta"></span></div>
+      <div class="sched-up" id="schedUp" hidden>
+        <label class="btn primary block" for="schedFile" id="schedFileBtn" style="text-align:center;display:flex;align-items:center;justify-content:center">Upload schedule PDF</label>
+        <input type="file" id="schedFile" accept="application/pdf,.pdf" hidden>
+        <div id="schedPreview"></div>
+      </div>
+      <div id="schedBody"></div>
     </section>
 
     <!-- MY SHIFTS -->
@@ -680,6 +710,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     <div class="in" id="bottomNav">
       <button type="button" data-v="open"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Open<span class="pip" id="pipOpen" hidden></span></button>
       <button type="button" data-v="mine"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Mine</button>
+      <button type="button" data-v="sched"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h6"/></svg>Schedule</button>
       <button type="button" data-v="request" class="req"><span class="plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Request</button>
       <button type="button" data-v="chat"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Chat<span class="pip" id="pipChat" hidden></span></button>
       <button type="button" data-v="alerts"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>Alerts<span class="pip" id="pipAlerts" hidden></span></button>
@@ -714,7 +745,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   const S = {
     db: null, uid: null, owner: false, test: false, unsubs: [],
     staff: {}, staffReady: false, settings: { coverMap: {} }, settingsExists: false,
-    requests: [], vols: [], inbox: [], logs: [], msgs: [], reads: {},
+    requests: [], vols: [], inbox: [], logs: [], msgs: [], reads: {}, scheds: [],
     meId: null, view: "open", mview: "approvals", screen: "msg", conv: null, personId: null, excuseId: null,
     failCount: 0, lockUntil: 0, editingId: null
   };
@@ -1072,7 +1103,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     if (v === "manage" && !canManage()) v = "open";
     if (v === "manage" && isLead()) S.mview = "reports";
     S.view = v;
-    for (const s of ["open", "mine", "request", "chat", "alerts", "account", "manage"]) $("v-" + s).hidden = s !== v;
+    for (const s of ["open", "mine", "sched", "request", "chat", "alerts", "account", "manage"]) $("v-" + s).hidden = s !== v;
     $("bottomNav").querySelectorAll("button").forEach(b => { if (b.dataset.v === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     if (v !== "chat") S.conv = null;
     syncChatPanes();
@@ -1234,6 +1265,121 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       return shiftCard(r, { noUrg: true, badge: el("span", { class: "badge " + badge[0] }, badge[1]), body: el("div", { class: "line" }, text) });
     });
     $("histList").replaceChildren(...(rows.length ? rows : [empty(showCov ? "No covered shifts yet" : "No past requests", showCov ? "Shifts you pick up show here after they happen." : "Your past cover requests show here.")]));
+  }
+
+  // ---------- SCHEDULE ----------
+  const FULLDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const mondayOf = (ds) => { const d = parseDate(ds); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dstr(d); };
+  const plusDays = (ds, n) => { const d = parseDate(ds); d.setDate(d.getDate() + n); return dstr(d); };
+  const dayShort = (ds) => { const d = parseDate(ds); return DOW[d.getDay()] + " " + MON[d.getMonth()] + " " + d.getDate(); };
+  const ROLE_WORDS = { INVMGR: "Inventory manager", ASM: "Assistant store manager", GM: "General manager", SM: "Store manager" };
+  const niceRole = (r) => { r = String(r || "").replace(/\d+$/, "").trim(); return ROLE_WORDS[r] || (r ? r.charAt(0) + r.slice(1).toLowerCase() : ""); };
+  const myName = () => (me() && (me().schedName || me().name) || "").trim().toLowerCase();
+  const isMe = (name) => !!me() && name.toLowerCase() === myName();
+  function schedWeekNow() {
+    const ids = S.scheds.map(w => w.id); if (!ids.length) return null;
+    if (S.schedWeek && ids.includes(S.schedWeek)) return S.schedWeek;
+    const cur = mondayOf(todayStr());
+    return ids.includes(cur) ? cur : (ids.find(id => id > cur) || ids[ids.length - 1]);
+  }
+  function shiftRow(name, start, end, sub, mine) {
+    return el("div", { class: "srow2" + (mine ? " me" : "") }, el("span", { class: "nm" }, name, mine ? el("span", { class: "badge b-ok", style: "margin-left:6px" }, "You") : null),
+      el("span", { class: "tm" }, t12(start) + "–" + t12(end)), sub ? el("span", { class: "rl" }, sub) : null);
+  }
+  function renderSchedUpload() {
+    $("schedUp").hidden = !isMgr();
+    if (!isMgr()) return;
+    const d = S.schedDraft;
+    if (!d) return $("schedPreview").replaceChildren(el("span", { class: "hint" }, "Print the weekly All Schedule page to PDF and upload it here. Everyone sees the shifts; time off is shown to managers and leads only."));
+    const r = d.result, have = S.scheds.find(w => w.id === r.weekStart);
+    const dates = Object.keys(r.days).sort();
+    const nS = dates.reduce((a, k) => a + r.days[k].shifts.length, 0), nO = dates.reduce((a, k) => a + r.days[k].off.length, 0);
+    const keep = have ? Object.keys(have.days || {}).filter(k => !r.days[k]).sort() : [];
+    const save = el("button", { class: "btn ok", type: "button" }, "Save schedule");
+    save.onclick = busy(save, async () => {
+      const days = { ...((have && have.days) || {}), ...r.days };
+      await D("schedules", r.weekStart).set({ weekStart: r.weekStart, days, fileName: d.fileName, uploadedBy: S.meId, uploadedAt: Date.now() });
+      await audit("schedule_uploaded", null, me().name + " uploaded the schedule for the week of " + dayShort(r.weekStart) + " (" + dates.map(k => DOW[parseDate(k).getDay()]).join(", ") + ")");
+      S.schedDraft = null; S.schedWeek = r.weekStart; S.schedDay = null;
+      toast("Schedule saved. Everyone can see it now."); render();
+    });
+    const cancel = el("button", { class: "btn ghost", type: "button", onclick: () => { S.schedDraft = null; render(); } }, "Cancel");
+    $("schedPreview").replaceChildren(el("div", { class: "panel" },
+      el("div", { class: "pv" },
+        el("strong", null, "Week of " + dayShort(r.weekStart) + " – " + dayShort(plusDays(r.weekStart, 6))),
+        el("span", null, nS + " shifts" + (nO ? " · " + nO + " time off" : "") + " · from " + d.fileName),
+        el("span", { class: "hint" }, dates.map(k => DOW[parseDate(k).getDay()] + " " + r.days[k].shifts.length).join(" · ")),
+        r.missing.length ? el("span", { class: "memo" }, "Not in this PDF: " + r.missing.join(", ") + ". " + (r.missing.includes("Sunday") ? "The right edge of the page is probably cut off. Print in landscape or scale it down so all 7 days fit, or upload a second PDF that has the missing day; it gets added to this week." : "Upload a PDF that has those days and they get added to this week.")) : null,
+        have ? el("span", { class: "hint" }, "This week is already posted. Saving replaces " + dates.map(k => DOW[parseDate(k).getDay()]).join(", ") + (keep.length ? " and keeps " + keep.map(k => DOW[parseDate(k).getDay()]).join(", ") + " as is." : ".")) : null),
+      el("div", { class: "actions" }, save, cancel)));
+  }
+  $("schedFile").addEventListener("change", async () => {
+    const f = $("schedFile").files[0]; $("schedFile").value = ""; if (!f) return;
+    const lbl = $("schedFileBtn"); lbl.textContent = "Reading the PDF…";
+    try {
+      const mod = await import("./schedule-import.mjs");
+      S.schedDraft = { result: await mod.readSchedulePdf(f), fileName: f.name };
+    } catch (e) { console.warn(e); toast(e && e.message && /schedule|dates|headings/i.test(e.message) ? e.message : "Couldn't read that PDF. Make sure it's the weekly schedule printed to PDF."); }
+    finally { lbl.textContent = "Upload schedule PDF"; render(); }
+  });
+  function renderSched() {
+    renderSchedUpload();
+    const wk = schedWeekNow();
+    if (!wk) { $("schedMeta").textContent = ""; return $("schedBody").replaceChildren(S.schedDraft ? "" : empty("No schedule posted yet", isMgr() ? "Upload this week's schedule PDF above." : "Management hasn't uploaded a schedule yet.")); }
+    const w = S.scheds.find(x => x.id === wk), ids = S.scheds.map(x => x.id), wi = ids.indexOf(wk);
+    const dates = Array.from({ length: 7 }, (_, i) => plusDays(wk, i)), days = w.days || {};
+    let day = S.schedDay && days[S.schedDay] ? S.schedDay : (days[todayStr()] ? todayStr() : dates.find(k => days[k]));
+    $("schedMeta").textContent = w.uploadedAt ? "Posted " + MON[new Date(w.uploadedAt).getMonth()] + " " + new Date(w.uploadedAt).getDate() : "";
+    const go = (n) => { S.schedWeek = ids[wi + n]; S.schedDay = null; render(); };
+    const wkbar = el("div", { class: "wkbar" },
+      el("button", { class: "btn sm ghost", type: "button", "aria-label": "Previous week", disabled: wi <= 0, onclick: () => go(-1) }, "‹"),
+      el("strong", null, "Week of " + dayShort(wk)),
+      el("button", { class: "btn sm ghost", type: "button", "aria-label": "Next week", disabled: wi >= ids.length - 1, onclick: () => go(1) }, "›"));
+    const daybar = el("div", { class: "daybar" }, dates.map(k => {
+      const d = parseDate(k);
+      return el("button", { type: "button", class: k === todayStr() ? "today" : null, "aria-pressed": String(k === day), disabled: !days[k], title: days[k] ? FULLDAY[d.getDay()] : FULLDAY[d.getDay()] + ": not in the uploaded schedule", onclick: () => { S.schedDay = k; render(); } }, DOW[d.getDay()], el("b", null, d.getDate()));
+    }));
+    const q = ($("schedFind") && $("schedFind").value || "").trim().toLowerCase();
+    const find = el("div", { class: "field", style: "margin-bottom:10px" }, el("input", { type: "search", id: "schedFind", placeholder: "Find someone", "aria-label": "Find someone on the schedule", value: q, autocomplete: "off" }));
+    const out = [wkbar, daybar, find];
+    // your own week, when your app name matches the schedule
+    const mine = dates.flatMap(k => ((days[k] && days[k].shifts) || []).filter(x => isMe(x[0])).map(x => [k, x]));
+    const pickMe = () => { // a one-time "which one is you?" when the app name and schedule name differ (Alex vs Alexander Logan)
+      const names = [...new Set(dates.flatMap(k => ((days[k] && days[k].shifts) || []).map(x => x[0])))].sort((a, b) => a.localeCompare(b));
+      const sel = el("select", { "aria-label": "Your name on the schedule" }, el("option", { value: "" }, "Which one is you?"), names.map(n => el("option", { value: n }, n)));
+      sel.onchange = busy(sel, async () => { if (!sel.value) return; await D("staff", S.meId).update({ schedName: sel.value }); toast("Got it. Your shifts now show at the top."); });
+      return el("div", { class: "field", style: "margin-bottom:10px" }, el("label", null, "Show my own shifts"), sel);
+    };
+    const notMe = me().schedName ? el("button", { class: "linkbtn", type: "button", onclick: busy(el("span"), async () => { await D("staff", S.meId).update({ schedName: null }); }) }, "Not you?") : null;
+    if (!q && mine.length) out.push(el("h3", { class: "sec", style: "margin-top:4px;display:flex;justify-content:space-between;align-items:center" }, "Your week", notMe),
+      el("div", { class: "slist" }, mine.map(([k, x]) => shiftRow(dayShort(k), x[1], x[2], niceRole(x[3]), false))));
+    else if (!q && me().schedName) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, "You (" + me().schedName + ") aren't on this week's schedule. ", notMe));
+    else if (!q) out.push(pickMe());
+    if (q) {
+      const hits = {};
+      for (const k of dates) for (const x of ((days[k] && days[k].shifts) || [])) if (x[0].toLowerCase().includes(q)) (hits[x[0]] = hits[x[0]] || []).push([k, x]);
+      const names = Object.keys(hits).sort();
+      out.push(names.length ? el("div", { class: "list" }, names.map(n => el("div", null, el("h3", { class: "sec", style: "margin-top:4px" }, n + " · " + hits[n].length + " shift" + (hits[n].length > 1 ? "s" : "")),
+        el("div", { class: "slist" }, hits[n].map(([k, x]) => shiftRow(dayShort(k), x[1], x[2], niceRole(x[3]), isMe(x[0]))))))) : empty("No one by that name this week"));
+    } else if (day) {
+      const list = days[day].shifts || [];
+      const groups = [["Opening", x => x[1] < "11:00"], ["Mid", x => x[1] >= "11:00" && x[1] < "14:30"], ["Closing", x => x[1] >= "14:30"]];
+      out.push(el("h3", { class: "sec", style: "margin-top:4px" }, FULLDAY[parseDate(day).getDay()] + " · " + list.length + " working"));
+      for (const [label, f] of groups) {
+        const g = list.filter(f); if (!g.length) continue;
+        out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, label + " · " + g.length), el("div", { class: "slist" }, g.map(x => shiftRow(x[0], x[1], x[2], niceRole(x[3]), isMe(x[0])))));
+      }
+      const off = days[day].off || [];
+      if (off.length) out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, "Time off · " + off.length), el("div", { class: "slist" }, off.map(x =>
+        el("div", { class: "srow2" }, el("span", { class: "nm" }, x[0]), el("span", { class: "tm" }, x[2] ? t12(x[2]) + "–" + t12(x[3]) : "All day"), el("span", { class: "rl" }, x[1])))));
+    }
+    if (isMgr()) out.push(el("div", { class: "actions", style: "margin-top:16px" }, twoTap("Remove this week", "Tap again to remove", "no", async () => {
+      await D("schedules", wk).delete(); await audit("schedule_removed", null, me().name + " removed the schedule for the week of " + dayShort(wk)); S.schedWeek = null; toast("Schedule removed.");
+    })));
+    const hadFocus = document.activeElement && document.activeElement.id === "schedFind", caret = hadFocus ? document.activeElement.selectionStart : null;
+    $("schedBody").replaceChildren(...out);
+    const f = $("schedFind"); f.addEventListener("input", () => render());
+    if (hadFocus) { f.focus(); try { f.setSelectionRange(caret, caret); } catch (e) {} }
   }
 
   // ---------- REQUEST COVER ----------
@@ -2480,6 +2626,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 
     if (S.view === "open") renderOpen();
     else if (S.view === "mine") renderMine();
+    else if (S.view === "sched") renderSched();
     else if (S.view === "chat") renderChat();
     else if (S.view === "alerts") renderAlerts();
     else if (S.view === "request" && !$("arrangedBox").hidden) fillWith();
@@ -2497,7 +2644,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   let loadTimer = null;
   function startSubs() {
     S.unsubs.forEach(u => { try { u(); } catch (e) {} }); S.unsubs = [];
-    Object.assign(S, { staff: {}, staffReady: false, settings: { coverMap: {} }, settingsExists: false, requests: [], vols: [], inbox: [], logs: [], msgs: [], reads: {} });
+    Object.assign(S, { staff: {}, staffReady: false, settings: { coverMap: {} }, settingsExists: false, requests: [], vols: [], inbox: [], logs: [], msgs: [], reads: {}, scheds: [], schedWeek: null, schedDay: null, schedDraft: null });
     S.screen = "msg"; msg(S.test ? "Loading test mode…" : "Loading the shift board…");
     $("statusNote").hidden = true;
     const db = S.db, p = ns();
@@ -2519,6 +2666,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     S.unsubs.push(db.collection(p + "inbox").orderBy("ts", "desc").limit(500).onSnapshot(snap => { S.inbox = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, fail));
     S.unsubs.push(db.collection(p + "shift_audit_logs").orderBy("ts", "desc").limit(300).onSnapshot(snap => { S.logs = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, fail));
     S.unsubs.push(db.collection(p + "messages").orderBy("ts", "desc").limit(500).onSnapshot(snap => { S.msgs = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, fail));
+    S.unsubs.push(db.collection(p + "schedules").onSnapshot(snap => { S.scheds = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.id.localeCompare(b.id)); render(); }, fail));
     S.unsubs.push(db.collection(p + "chatread").onSnapshot(snap => { const r = {}; for (const d of snap.docs) r[d.id] = d.data(); S.reads = r; render(); }, fail));
   }
 
@@ -2537,7 +2685,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "open-view" && S.screen === "app") setView(e.data.view); });
     }
     const startView = new URLSearchParams(location.search).get("v"); // set when a notification opens the app
-    if (["open", "mine", "chat", "alerts", "manage", "request", "account"].includes(startView)) { S.view = startView; history.replaceState(null, "", "/"); }
+    if (["open", "mine", "sched", "chat", "alerts", "manage", "request", "account"].includes(startView)) { S.view = startView; history.replaceState(null, "", "/"); }
     if (api.token && S.meId) return startSubs();
     try { const st = await api.call("/api/status"); resetPad(); showScreen(st.needsSetup ? "setup" : "login"); }
     catch (e) { msg(e.userMsg || "Can't reach DC SH!FTZ right now."); }

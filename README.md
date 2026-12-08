@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.1.2: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.2.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).
@@ -83,6 +83,8 @@ You need a computer with a terminal. Every command runs inside this folder.
 
 ```
 public/index.html        the whole app (screens, styles, logic), served as-is
+public/schedule-import.mjs  reads the weekly schedule PDF (loaded only when a manager uploads)
+public/vendor/pdfjs/     Mozilla pdf.js 6.2.108 (Apache-2.0, see its LICENSE), used to read the PDF
 public/manifest...       home-screen name and icons
 src/worker.js            the server: login, sessions, permissions, live updates, nightly cleanup
 schema.sql               database tables (docs, sessions, login_attempts)
@@ -98,14 +100,23 @@ Every record is stored as a JSON document in the `docs` table (`col` = record ty
 |---|---|
 | Employee | See open shifts and their own history, request cover, offer on shifts, confirm arranged covers, chat, change their own code |
 | Lead | Everything an employee can, plus Reports (Excel download, email to HR) |
-| Manager | Everything: approvals, worked/no-show, staff, settings, audit log, test mode, posting extra open shifts. Can't change the Admin account |
+| Manager | Everything: approvals, worked/no-show, staff, settings, audit log, test mode, posting extra open shifts, uploading the weekly schedule. Can't change the Admin account |
 | Admin | Everything a manager can, plus editing Admin accounts and making Admins |
+
+## Weekly schedule
+
+Managers open **Schedule** → **Upload schedule PDF** and pick the weekly "All Schedule" page printed to PDF. The app reads it on the phone, shows a preview (shifts per day, time off, and any day that's missing), and saves it after the manager confirms. Everyone can then browse the team schedule by day, search for a name, and see their own week at the top.
+
+- **Time off** (PTO, unpaid) is shown to managers and leads only. The server never sends it to employees.
+- **A missing day** (for example Sunday cut off at the right edge of the page) is reported in the preview. Print in landscape, or upload a second PDF with that day: it's added to the same week without replacing the others.
+- **Matching people:** someone whose app name is the same as their schedule name ("Marquis Hackney") sees their week automatically. Anyone else picks their name once from "Which one is you?".
+- Schedules older than 8 weeks are cleared by the nightly cleanup. Everyone gets a "New schedule posted" notification the first time a week is uploaded.
 
 ## Phone notifications
 
 Each person turns them on in **My account → Phone notifications**. On iPhone, the app has to be added to the Home Screen first (iOS 16.4 or later). The server makes its own notification keys the first time they're needed, so there's nothing to set up in Cloudflare. They notify:
 
-- **Everyone:** a new shift needing cover or an extra shift a manager posted (each person can switch this one off), a coworker asking them to confirm a cover, their request approved or denied, being given a shift, a shift they offered on closing, and direct messages.
+- **Everyone:** a new weekly schedule, a new shift needing cover or an extra shift a manager posted (each person can switch this one off), a coworker asking them to confirm a cover, their request approved or denied, being given a shift, a shift they offered on closing, and direct messages.
 - **Managers:** a new offer waiting for approval.
 
 One change notifies at most 40 phones, which stays inside the free plan's limit of 50 outgoing requests per call.

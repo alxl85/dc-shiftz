@@ -10,7 +10,8 @@
 // - Writes go through per-collection rules below. Test-mode data ("t_" collections) is open to
 //   managers and admins only, and never touches live data.
 
-const LIVE_COLS = ["staff", "settings", "requests", "volunteers", "inbox", "shift_audit_logs", "messages", "chatread"];
+const LIVE_COLS = ["staff", "settings", "requests", "volunteers", "inbox", "shift_audit_logs", "messages", "chatread", "schedules"];
+const SCHEDULE_WEEKS_KEPT = 8; // weekly schedules older than this are cleared by the nightly cleanup
 const TEST_PREFIX = "t_";
 const SESSION_DAYS = 30;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -114,6 +115,10 @@ async function pinFields(pin) { const pinSalt = randomHex(12); return { pinSalt,
 
 // ---------- read filtering ----------
 function filterDoc(me, col, id, d) {
+  if (col === "schedules" && !sees(me) && d.days) { // time off (PTO, unpaid) is for managers and leads only
+    const days = {}; for (const [k, v] of Object.entries(d.days)) days[k] = { shifts: v.shifts || [] };
+    return { ...d, days };
+  }
   if (col === "staff") {
     const { pinHash, pinSalt, ...rest } = d;
     if (!isMgr(me) && id !== me.id) { delete rest.email; delete rest.emailAlerts; delete rest.hideMgmt; }
@@ -135,7 +140,7 @@ function filterDoc(me, col, id, d) {
 // returns false to hide the document from this person entirely
 function canRead(me, col, id, d) {
   switch (col) {
-    case "staff": case "settings": case "requests": return true;
+    case "staff": case "settings": case "requests": case "schedules": return true;
     case "volunteers": return sees(me) || d.staffId === me.id;
     case "inbox": return d.to === me.id;
     case "messages": return d.conv === "team" || (typeof d.conv === "string" && d.conv.startsWith("dm:") && d.conv.split(":").slice(1).includes(me.id));
@@ -198,11 +203,16 @@ const PIN_KEYS = ["pinHash", "pinSalt", "pinTemp"];
 function checkWrite(me, op, col, id, cur, patch, next) {
   const mgr = isMgr(me);
   switch (col) {
+    case "schedules":
+      if (!mgr) fail(403, "Only managers can upload schedules.", "forbidden");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) fail(400, "Schedules are saved by week (the Monday's date).", "invalid");
+      if (op !== "delete" && (typeof next.days !== "object" || !next.days || next.weekStart !== id)) fail(400, "That schedule is missing its days.", "invalid");
+      return;
     case "staff":
       if (op === "delete" || op === "add" || op === "set") fail(403, "Use the staff screen to add people.", "forbidden");
       if (Object.keys(patch).some(k => PIN_KEYS.includes(k))) fail(403, "Login codes change through the code screens only.", "forbidden");
       if (!cur) fail(404, "That person doesn't exist.", "missing");
-      if (id === me.id && onlyKeys(patch, ["email", "emailAlerts", "hideMgmt", "chatTermsV", "chatTermsAt", "pushOpen"])) return;
+      if (id === me.id && onlyKeys(patch, ["email", "emailAlerts", "hideMgmt", "chatTermsV", "chatTermsAt", "pushOpen", "schedName"])) return;
       if (!mgr) fail(403, "Only managers can change staff.", "forbidden");
       if ((isAdmin(cur) || next.role === "admin") && !isAdmin(me)) fail(403, "Only an admin can change an admin account.", "forbidden");
       if (id === me.id && patch.active === false) fail(403, "You can't deactivate yourself.", "forbidden");
@@ -289,7 +299,7 @@ async function handleWrite(env, me, body, ctx, origin) {
         }
       }
     }
-    if (next && JSON.stringify(next).length > 20000) fail(400, "That record is too large.", "invalid");
+    if (next && JSON.stringify(next).length > (col === "schedules" ? 200000 : 20000)) fail(400, "That record is too large.", "invalid");
     if (!test) pushes.push(...(await pushesFor(env, me, op, col, id, cur, next)));
     stmts.push(op === "delete" ? delStmt(env, rawCol, id, now) : putStmt(env, rawCol, id, next, now));
     results.push(op === "delete" ? { col: rawCol, id, deleted: true } : { col: rawCol, id, data: test ? next : filterDoc(me, col, id, next) });
@@ -377,6 +387,12 @@ async function deliverPushes(env, pushes, origin) {
 // Who hears about each change. Only live data; test mode never sends notifications.
 async function pushesFor(env, me, op, col, id, cur, next) {
   const out = [];
+  if (col === "schedules" && op !== "delete" && !cur) { // first upload of a week, not every fix-up
+    const all = await listCol(env, "staff");
+    const wk = new Date(id + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    for (const s of all) if (s.active !== false && s.id !== me.id)
+      out.push({ to: s.id, data: { title: "New schedule posted", body: "The schedule for the week of " + wk + " is up.", tag: "sched-" + id, view: "sched" } });
+  }
   if (col === "inbox" && op === "add") {
     const view = next.kind === "confirm" ? "alerts" : "mine";
     out.push({ to: next.to, data: { title: next.kind === "confirm" ? "Please confirm a cover" : "DC SH!FTZ", body: next.text, tag: "inbox-" + (next.reqId || id), view } });
@@ -535,6 +551,8 @@ async function cleanup(env) {
   await env.DB.batch([
     env.DB.prepare("UPDATE docs SET deleted = 1, data = '{}', version = version + 1, updated_at = ?1 WHERE col = 'messages' AND deleted = 0 AND json_extract(data, '$.ts') < ?2").bind(now, now - 90 * 864e5),
     env.DB.prepare("DELETE FROM docs WHERE deleted = 1 AND updated_at < ?1").bind(now - 30 * 864e5),
+    env.DB.prepare("UPDATE docs SET deleted = 1, data = '{}', version = version + 1, updated_at = ?1 WHERE col IN ('schedules', 't_schedules') AND deleted = 0 AND id < ?2")
+      .bind(now, new Date(now - SCHEDULE_WEEKS_KEPT * 7 * 864e5).toISOString().slice(0, 10)),
     env.DB.prepare("DELETE FROM sessions WHERE last_seen < ?1").bind(now - SESSION_DAYS * 864e5),
     env.DB.prepare("DELETE FROM login_attempts WHERE window_start < ?1").bind(now - LOGIN_WINDOW_MS)
   ]);

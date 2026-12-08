@@ -132,6 +132,12 @@ nav.bottom button.req .plus svg{stroke:var(--accent-ink);width:20px;height:20px}
 button.srow2{width:100%;border-left:0;border-right:0;border-bottom:0;background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}
 button.srow2.me{background:var(--accent-soft)}
 button.srow2:first-child{border-top:0}
+.srow2 .add{font-size:12px;color:var(--muted);grid-column:1 / -1}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+.lrow:first-child{border-top:0}
+.lrow .nm{font-weight:600;overflow-wrap:anywhere}
+.lrow .rl{font-size:12px;color:var(--muted)}
+.lrow select{grid-column:1 / -1;border:1px solid var(--line);background:var(--field);border-radius:8px;padding:8px;min-height:40px;width:100%}
 .srow2 .go{font-size:12px;font-weight:700;color:var(--accent-deep,var(--ink));grid-column:1 / -1}
 .sched-up{display:grid;gap:10px;margin-bottom:14px}
 .sched-up .pv{display:grid;gap:4px;font-size:14px}
@@ -389,7 +395,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.2.1</span>
+      <span class="ver">v2.2.2</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -684,6 +690,11 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         <div class="panel">
           <span class="flabel">Privacy</span>
           <label class="check"><input type="checkbox" id="hideMgmt"><span>Hide the Manage tab on my screen. Tap the DC SH!FTZ logo three times to open it.</span></label>
+        </div>
+        <div class="panel" id="schedLinkCard" style="margin-top:12px">
+          <span class="flabel">Schedule names</span>
+          <span class="hint">People on the uploaded schedule who don't have an app account yet. Add them as a new user, or link the name to someone who already has an account.</span>
+          <div id="schedLinks"></div>
         </div>
         <form class="panel" id="payForm" novalidate style="margin-top:12px">
           <span class="flabel">Pay periods</span>
@@ -1286,6 +1297,62 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   const schedNames = () => [...new Set(S.scheds.flatMap(w => Object.values(w.days || {}).flatMap(d => (d.shifts || []).map(x => x[0]))))].sort((a, b) => a.localeCompare(b));
   const linkOf = (s) => (s && (s.schedName || s.name) || "").trim().toLowerCase(); // linked name, or the app name when it already matches
   const onSchedule = (s) => { const n = linkOf(s); return schedNames().some(x => x.toLowerCase() === n); };
+  const linkedSet = () => new Set(activeStaff().map(linkOf));
+  function jobOf(name) { // the job title on their most recent shift
+    for (const w of [...S.scheds].reverse()) for (const k of Object.keys(w.days || {}).sort().reverse()) { const x = (w.days[k].shifts || []).find(x => x[0] === name); if (x) return x[3] || ""; }
+    return "";
+  }
+  function unlinkedNames() { // names on the two most recent weeks with no account behind them
+    const recent = S.scheds.slice(-2), have = linkedSet();
+    return [...new Set(recent.flatMap(w => Object.values(w.days || {}).flatMap(d => (d.shifts || []).map(x => x[0]))))].filter(n => !have.has(n.toLowerCase())).sort((a, b) => a.localeCompare(b));
+  }
+  const posOfJob = (job) => { const r = String(job || "").toUpperCase(); return /BUD/.test(r) ? "Budtender" : /RECEP/.test(r) ? "Reception" : /INV/.test(r) ? "Inventory" : /FULFILL|ONLINE/.test(r) ? "Online" : "Budtender"; };
+  const roleOfJob = (job) => { const r = String(job || "").toUpperCase(); return /MANAGE|^ASM$|^GM$|^SM$/.test(r) ? "management" : /LEAD/.test(r) ? "lead" : "employee"; };
+  async function addFromSchedule(name) {
+    if (!isMgr()) return;
+    S.personId = null; setView("manage"); setMView("staff");
+    await openStaffForm(null);
+    const job = jobOf(name);
+    $("sfName").value = name.slice(0, 30); $("sfSched").value = name;
+    ({ management: $("sfRoleM"), lead: $("sfRoleL"), employee: $("sfRoleE") })[roleOfJob(job)].checked = true;
+    posToggles(posOfJob(job), []); syncRoleFields(); fillSchedPick(null);
+    $("sfTitle").textContent = "New employee from the schedule";
+    toast("Filled in from the schedule" + (job ? " (" + niceRole(job) + ")" : "") + ". Check it and tap Create employee.");
+  }
+  function renderSchedLinks() {
+    const box = $("schedLinks"); if (!box) return;
+    if (!S.scheds.length) return box.replaceChildren(el("span", { class: "hint" }, "Upload a schedule on the Schedule tab first."));
+    const names = unlinkedNames();
+    if (!names.length) return box.replaceChildren(el("span", { class: "hint" }, "Everyone on the latest schedule is linked to an account."));
+    const free = activeStaff().filter(x => !onSchedule(x)).sort((a, b) => a.name.localeCompare(b.name));
+    const hadFocus = document.activeElement && document.activeElement.id === "slFind";
+    const q = (($("slFind") && $("slFind").value) || "").trim().toLowerCase();
+    const hits = names.filter(n => !q || n.toLowerCase().includes(q));
+    const shown = q || S.linkAll ? hits : hits.slice(0, 8);
+    const find = el("input", { type: "search", id: "slFind", placeholder: "Filter " + names.length + " names", "aria-label": "Filter schedule names", value: q, autocomplete: "off",
+      style: "border:1px solid var(--line);background:var(--field);border-radius:8px;padding:10px;width:100%;min-height:44px;margin-bottom:4px" });
+    find.addEventListener("input", () => renderSchedLinks());
+    const rows = shown.map(n => {
+      const kids = [el("div", null, el("div", { class: "nm" }, n), el("div", { class: "rl" }, niceRole(jobOf(n)))),
+        el("div", { class: "actions", style: "flex-wrap:nowrap" },
+          free.length ? el("button", { class: "btn sm ghost", type: "button", "aria-expanded": String(S.linkOpen === n), onclick: () => { S.linkOpen = S.linkOpen === n ? null : n; renderSchedLinks(); } }, "Link") : null,
+          el("button", { class: "btn sm", type: "button", onclick: () => addFromSchedule(n) }, "Add user"))];
+      if (S.linkOpen === n && free.length) {
+        const sel = el("select", { "aria-label": "Link " + n + " to an existing account" }, el("option", { value: "" }, "Link " + n + " to…"), free.map(x => el("option", { value: x.id }, x.name + (x.schedName ? " (now " + x.schedName + ")" : ""))));
+        sel.onchange = busy(sel, async () => {
+          const st = S.staff[sel.value]; if (!st) return;
+          await D("staff", st.id).update({ schedName: n });
+          await audit("staff_updated", null, me().name + " linked " + st.name + " to " + n + " on the schedule");
+          S.linkOpen = null; toast(st.name + " is now linked to " + n + ".");
+        });
+        kids.push(sel);
+      }
+      return el("div", { class: "lrow" }, kids);
+    });
+    const more = !q && !S.linkAll && hits.length > shown.length ? el("button", { class: "linkbtn", type: "button", style: "font-size:14px;margin-top:6px", onclick: () => { S.linkAll = true; renderSchedLinks(); } }, "Show all " + hits.length) : null;
+    box.replaceChildren(...[find, rows.length ? el("div", null, rows) : el("span", { class: "hint" }, "No names match."), more].filter(Boolean));
+    if (hadFocus) { const f = $("slFind"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+  }
   const ROLE_WORDS = { INVMGR: "Inventory manager", ASM: "Assistant store manager", GM: "General manager", SM: "Store manager" };
   const niceRole = (r) => { r = String(r || "").replace(/\d+$/, "").trim(); return ROLE_WORDS[r] || (r ? r.charAt(0) + r.slice(1).toLowerCase() : ""); };
   const myName = () => linkOf(me());
@@ -1296,10 +1363,14 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const cur = mondayOf(todayStr());
     return ids.includes(cur) ? cur : (ids.find(id => id > cur) || ids[ids.length - 1]);
   }
-  function shiftRow(name, start, end, sub, mine, date, role) {
+  function shiftRow(name, start, end, sub, mine, date, role, addable) {
     const kids = [el("span", { class: "nm" }, name, mine ? el("span", { class: "badge b-ok", style: "margin-left:6px" }, "You") : null),
       el("span", { class: "tm" }, t12(start) + "–" + t12(end)), sub ? el("span", { class: "rl" }, sub) : null];
     const r = date && { date, start, end };
+    if (addable && !mine && isMgr() && !linkedSet().has(name.toLowerCase())) { // a schedule name with no account yet
+      kids.push(el("span", { class: "add" }, "Not in the app · tap to add as a user"));
+      return el("button", { type: "button", class: "srow2", onclick: () => addFromSchedule(name) }, kids);
+    }
     if (!r || !isFuture(r)) return el("div", { class: "srow2" + (mine ? " me" : "") }, kids);
     // your own upcoming shift: tap it to ask for cover (or see the request you already made)
     const asked = myRequestFor(r);
@@ -1387,9 +1458,9 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       ? "Your account isn't linked to a name on the schedule yet. Set \"Name on schedule\" on your profile in Manage → Staff."
       : "Not seeing your shifts? Ask a manager to link your account to your name on the schedule."));
     if (isMgr() && !q) {
-      const unl = activeStaff().filter(x => !onSchedule(x));
-      if (unl.length && schedNames().length) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, unl.length + " active " + (unl.length === 1 ? "person isn't" : "people aren't") + " linked to a schedule name. ",
-        el("button", { class: "linkbtn", type: "button", onclick: () => { setView("manage"); setMView("staff"); } }, "Link in Staff ›")));
+      const unl = unlinkedNames().length;
+      if (unl) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, unl + (unl === 1 ? " name" : " names") + " on the schedule " + (unl === 1 ? "has" : "have") + " no app account. Tap a name to add them, or ",
+        el("button", { class: "linkbtn", type: "button", onclick: () => { setView("manage"); setMView("settings"); } }, "add or link them in Settings ›")));
     }
     if (q) {
       const hits = {};
@@ -1403,7 +1474,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       out.push(el("h3", { class: "sec", style: "margin-top:4px" }, FULLDAY[parseDate(day).getDay()] + " · " + list.length + " working"));
       for (const [label, f] of groups) {
         const g = list.filter(f); if (!g.length) continue;
-        out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, label + " · " + g.length), el("div", { class: "slist" }, g.map(x => shiftRow(x[0], x[1], x[2], niceRole(x[3]), isMe(x[0]), isMe(x[0]) ? day : null, x[3]))));
+        out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, label + " · " + g.length), el("div", { class: "slist" }, g.map(x => shiftRow(x[0], x[1], x[2], niceRole(x[3]), isMe(x[0]), isMe(x[0]) ? day : null, x[3], true))));
       }
       const off = days[day].off || [];
       if (off.length) out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, "Time off · " + off.length), el("div", { class: "slist" }, off.map(x =>
@@ -2385,6 +2456,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     }).catch(() => toast("Couldn't save that change. Try again."));
   }
   function renderCoverMap() {
+    $("schedLinkCard").hidden = !isMgr(); if (isMgr()) renderSchedLinks();
     const map = S.settings.coverMap || {};
     $("coverMap").replaceChildren(...POS.map(target => el("div", { class: "cover-block" },
       el("span", { class: "t" }, target + " shifts can be covered by"),

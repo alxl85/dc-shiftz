@@ -181,6 +181,8 @@ a.btn.ok{color:#fff}
 .pickl button small{grid-column:1 / -1;color:var(--muted);font-size:12px}
 .pickl button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
 .pickl button:disabled{opacity:.55;cursor:default}
+.viewas{position:sticky;top:0;z-index:30;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 16px;background:var(--u3-soft);color:var(--ink);border-bottom:1px solid var(--u3);font-size:14px;font-weight:600}
+.viewas button{border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 .chk{grid-column:1 / -1;font-size:12px;display:grid;gap:1px;margin-top:2px}
 .chk .bad{color:var(--u1);font-weight:700}
 .chk .warn{color:var(--u2);font-weight:600}
@@ -456,10 +458,11 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.6.0</span>
+      <span class="ver">v2.6.1</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
+  <div class="viewas" id="viewAsBar" hidden role="status"><span id="viewAsText"></span><button type="button" id="viewAsExit">Back to my view</button></div>
 
   <main class="app wrap" id="mainEl">
     <div id="statusNote" class="note warn" hidden></div>
@@ -581,6 +584,11 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     <!-- ACCOUNT -->
     <section id="v-account" hidden>
       <div class="view-head"><h2 id="accName">My account</h2><span class="meta" id="accPos"></span></div>
+      <div class="panel" id="viewAsCard" hidden style="margin-bottom:12px">
+        <span class="flabel">View the app as</span>
+        <div class="seg" id="viewAsSeg"></div>
+        <span class="hint">Preview what each role sees, without logging out. Only your screens change; your account keeps its manager access, and anything you do still counts as you.</span>
+      </div>
       <form class="panel" id="pinForm" novalidate>
         <span class="flabel">Change my code</span>
         <div class="fgrid">
@@ -606,6 +614,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 
     <!-- MANAGE -->
     <section id="v-manage" hidden>
+      <div style="display:flex;justify-content:flex-end;margin:-4px 0 8px"><button type="button" class="linkbtn" id="mgProfile" style="font-size:14px">My profile ›</button></div>
       <div class="subnav" id="subnav">
         <button type="button" data-m="approvals">Approve</button>
         <button type="button" data-m="staff">Staff</button>
@@ -815,6 +824,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       <button type="button" data-v="request" class="req"><span class="plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Request</button>
       <button type="button" data-v="chat"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Chat<span class="pip" id="pipChat" hidden></span></button>
       <button type="button" data-v="alerts"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>Alerts<span class="pip" id="pipAlerts" hidden></span></button>
+      <button type="button" data-v="account" id="navProfile" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.5c1.3-2.3 3.2-3.5 5.5-3.5s4.2 1.2 5.5 3.5"/></svg>Profile</button>
       <button type="button" data-v="manage" id="navManage" hidden><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>Manage<span class="pip" id="pipManage" hidden></span></button>
     </div>
   </nav>
@@ -854,7 +864,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   const C = (name) => S.db.collection(ns() + name);
   const D = (name, id) => S.db.doc(ns() + name + "/" + id);
   const sessKey = () => "shiftz.session" + (S.test ? ".test" : "");
-  function loadSession() { try { S.meId = localStorage.getItem(sessKey()) || null; } catch (e) { S.meId = null; } }
+  function loadSession() { try { S.meId = localStorage.getItem(sessKey()) || null; } catch (e) { S.meId = null; } try { S.viewAs = sessionStorage.getItem("shiftz-viewas") || null; } catch (e) { S.viewAs = null; } }
   function saveSession() { try { S.meId ? localStorage.setItem(sessKey(), S.meId) : localStorage.removeItem(sessKey()); } catch (e) {} }
 
   // ---------- server connection (Cloudflare Worker API) ----------
@@ -960,7 +970,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   function authLost(err) {
     if (S.db) { S.db.stop(); S.db.clear(); }
     S.unsubs.forEach(u => { try { u(); } catch (e) {} }); S.unsubs = [];
-    api.setToken(""); S.test = false; S.meId = null; saveSession();
+    api.setToken(""); S.test = false; S.meId = null; S.viewAs = null; try { sessionStorage.removeItem("shiftz-viewas"); } catch (e) {} saveSession();
     resetPad(); showScreen("login");
     $("loginErr").textContent = err && typeof err.userMsg === "string" ? err.userMsg : "Please log in again.";
   }
@@ -1035,8 +1045,19 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   const isExtra = (r) => !!(r && r.kind === "extra"); // a manager-posted open shift: nobody is giving it away
   const whoFor = (r) => isExtra(r) ? "Extra shift" : nameOf(r.requesterId);
   const whoseShift = (r) => isExtra(r) ? "the extra" : nameOf(r.requesterId) + "'s";
-  const me = () => S.staff[S.meId] || null;
+  // "View as": a manager previews the app as another role. Every screen asks me(), so swapping the role here is enough.
+  // Only the screens change; the server still knows who you really are.
+  const realMe = () => S.staff[S.meId] || null;
+  const VIEW_ROLES = { employee: "Employee", lead: "Lead", management: "Manager" };
+  const me = () => { const m = realMe(); return m && S.viewAs && isMgrRole(m) ? { ...m, role: S.viewAs, hideMgmt: false } : m; };
   const isAdminRole = (s) => !!(s && s.role === "admin");
+  function setViewAs(role) {
+    S.viewAs = role && realMe() && isMgrRole(realMe()) && role !== realMe().role ? role : null;
+    try { S.viewAs ? sessionStorage.setItem("shiftz-viewas", S.viewAs) : sessionStorage.removeItem("shiftz-viewas"); } catch (e) {}
+    S.personId = null; S.schedMode = "days"; S.sf = null;
+    setView(S.viewAs ? "open" : "account");
+    toast(S.viewAs ? "Showing the app as " + VIEW_ROLES[S.viewAs].toLowerCase() + "s see it." : "Back to your own view.");
+  }
   const isMgrRole = (s) => !!(s && (s.role === "management" || s.role === "admin"));
   const isMgr = () => isMgrRole(me()); // admins have every manager power
   const isAdmin = () => isAdminRole(me());
@@ -1234,6 +1255,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   }
   $("bottomNav").addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (b) setView(b.dataset.v); });
   $("whoBtn").addEventListener("click", () => setView("account"));
+  $("viewAsExit").addEventListener("click", () => setViewAs(null));
+  $("mgProfile").addEventListener("click", () => setView("account"));
   // Hidden door to Manage: three quick taps on the logo
   let taps = [];
   $("logo").addEventListener("click", () => {
@@ -2217,7 +2240,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         const g = list.filter(f); if (!g.length) continue;
         out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, label + " · " + g.length), el("div", { class: "slist" }, g.map(x => shiftRow(x[0], niceRole(x[3]), x, day, { person: true }))));
       }
-      const off = (sf.job || sf.time || sf.show) ? [] : (days[day].off || []);
+      const off = (sf.job || sf.time || sf.show || !(isMgr() || isLead())) ? [] : (days[day].off || []);
       if (off.length) out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, "Time off · " + off.length), el("div", { class: "slist" }, off.map(x =>
         el("div", { class: "srow2" }, el("span", { class: "nm" }, x[0]), el("span", { class: "tm" }, x[2] ? t12(x[2]) + "–" + t12(x[3]) : "All day"), el("span", { class: "rl" }, x[1])))));
     }
@@ -2450,6 +2473,13 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   // ---------- ACCOUNT ----------
   function prepAccount() {
     const m = me(); if (!m) return;
+    const rm = realMe(), canView = isMgrRole(rm) && !S.test;
+    $("viewAsCard").hidden = !canView;
+    if (canView) {
+      const cur = S.viewAs || "management";
+      $("viewAsSeg").replaceChildren(...Object.entries(VIEW_ROLES).map(([v, l]) => el("label", null,
+        el("input", { type: "radio", name: "viewAs", value: v, id: "viewAs-" + v, checked: cur === v, onchange: () => setViewAs(v === "management" ? null : v) }), l)));
+    }
     $("accName").textContent = m.name;
     $("accPos").textContent = isMgrRole(m) ? "All positions" : (mainOf(m) || "") + (crossOf(m).length ? " · Cross-trained: " + crossOf(m).join(", ") : "");
     $("pErr").textContent = "";
@@ -3554,6 +3584,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   }
   function setMode(test) {
     if (test && !isMgr()) return;
+    S.viewAs = null; try { sessionStorage.removeItem("shiftz-viewas"); } catch (e) {}
     S.test = test;
     if (test) S.db.clearNs("test");
     loadSession(); S.view = "open"; S.conv = null; S.personId = null; S.mview = "approvals"; seedChecked = false;
@@ -3568,7 +3599,9 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     if (S.screen !== "app") return;
     const m = me(); if (!m) return;
     $("whoName").textContent = m.name;
-    $("navManage").hidden = !showManageTab();
+    $("navManage").hidden = !showManageTab(); $("navProfile").hidden = showManageTab();
+    const rm = realMe(), va = !!(S.viewAs && rm && isMgrRole(rm));
+    $("viewAsBar").hidden = !va; if (va) $("viewAsText").textContent = "Viewing as " + VIEW_ROLES[S.viewAs].toLowerCase();
     $("subnav").hidden = isLead();
     const openN = openForMe().filter(r => r.requesterId !== S.meId && !S.vols.some(v => v.reqId === r.id && v.staffId === S.meId)).length;
     $("pipOpen").hidden = !openN; $("pipOpen").textContent = openN;

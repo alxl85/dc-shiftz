@@ -10,7 +10,7 @@
 // - Writes go through per-collection rules below. Test-mode data ("t_" collections) is open to
 //   managers and admins only, and never touches live data.
 
-const LIVE_COLS = ["staff", "settings", "requests", "volunteers", "inbox", "shift_audit_logs", "messages", "chatread", "schedules", "changes"];
+const LIVE_COLS = ["staff", "settings", "requests", "volunteers", "inbox", "shift_audit_logs", "messages", "chatread", "schedules", "changes", "trades"];
 const SCHEDULE_WEEKS_KEPT = 8; // weekly schedules older than this are cleared by the nightly cleanup
 const TEST_PREFIX = "t_";
 const SESSION_DAYS = 30;
@@ -140,7 +140,7 @@ function filterDoc(me, col, id, d) {
 // returns false to hide the document from this person entirely
 function canRead(me, col, id, d) {
   switch (col) {
-    case "staff": case "settings": case "requests": case "schedules": return true;
+    case "staff": case "settings": case "requests": case "schedules": case "trades": return true;
     case "changes": return sees(me) || d.requesterId === me.id || d.withId === me.id;
     case "volunteers": return sees(me) || d.staffId === me.id;
     case "inbox": return d.to === me.id;
@@ -204,6 +204,17 @@ const PIN_KEYS = ["pinHash", "pinSalt", "pinTemp"];
 function checkWrite(me, op, col, id, cur, patch, next) {
   const mgr = isMgr(me);
   switch (col) {
+    case "trades": { // "my shift for any …" posts; the actual swap goes through changes
+      if (op === "delete") fail(403, "Trades can't be deleted.", "forbidden");
+      if (op === "add") {
+        if (next.posterId !== me.id || next.status !== "open" || !next.date || !next.name || !next.start || !next.end) fail(400, "That trade is missing details.", "invalid");
+        return;
+      }
+      if (!cur) fail(404, "That trade doesn't exist.", "missing");
+      if (mgr) return;
+      if (cur.posterId === me.id && onlyKeys(patch, ["status", "updatedAt"]) && patch.status === "closed") return;
+      fail(403, "Only the person who posted it can take it down.", "forbidden");
+    }
     case "changes": { // requests to change hours or swap shifts on the uploaded schedule
       if (op === "delete") fail(403, "Change requests can't be deleted.", "forbidden");
       if (op === "add") {
@@ -230,7 +241,10 @@ function checkWrite(me, op, col, id, cur, patch, next) {
       if (op === "delete" || op === "add" || op === "set") fail(403, "Use the staff screen to add people.", "forbidden");
       if (Object.keys(patch).some(k => PIN_KEYS.includes(k))) fail(403, "Login codes change through the code screens only.", "forbidden");
       if (!cur) fail(404, "That person doesn't exist.", "missing");
-      if (id === me.id && onlyKeys(patch, ["email", "emailAlerts", "chatTermsV", "chatTermsAt", "pushOpen"])) return;
+      if (id === me.id && onlyKeys(patch, ["email", "emailAlerts", "chatTermsV", "chatTermsAt", "pushOpen", "unavail"])) {
+        if ("unavail" in patch && !(Array.isArray(patch.unavail) && patch.unavail.length <= 6 && patch.unavail.every(n => Number.isInteger(n) && n >= 0 && n <= 6))) fail(400, "Pick days of the week.", "invalid");
+        return;
+      }
       if (!mgr) fail(403, "Only managers can change staff.", "forbidden");
       if ((isAdmin(cur) || next.role === "admin") && !isAdmin(me)) fail(403, "Only an admin can change an admin account.", "forbidden");
       if (id === me.id && patch.active === false) fail(403, "You can't deactivate yourself.", "forbidden");
@@ -403,6 +417,27 @@ async function deliverPushes(env, pushes, origin) {
   }
 }
 // Who hears about each change. Only live data; test mode never sends notifications.
+// Who could actually take a shift: active non-managers, trained for the position (or a position that covers it),
+// not marked unavailable that weekday, not on time off and not already working overlapping hours on the posted schedule.
+async function whoCanTake(env, req, all) {
+  const settings = (await listCol(env, "settings")).find(x => x.id === "main") || {}, fill = (settings.coverMap || {})[req.position] || [];
+  const dow = new Date(req.date + "T12:00:00Z").getUTCDay();
+  const d = new Date(req.date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - (dow + 6) % 7);
+  const wk = (await listCol(env, "schedules")).find(w => w.id === d.toISOString().slice(0, 10));
+  const day = wk && wk.days && wk.days[req.date];
+  return all.filter(s => {
+    if (s.active === false || s.id === req.requesterId || isMgr(s)) return false;
+    const pos = [s.main, ...(s.cross || [])].filter(Boolean);
+    if (!pos.includes(req.position) && !pos.some(p => fill.includes(p))) return false;
+    if (Array.isArray(s.unavail) && s.unavail.includes(dow)) return false;
+    if (day) {
+      const n = String(s.schedName || s.name || "").trim().toLowerCase();
+      if ((day.off || []).some(o => String(o[0]).toLowerCase() === n)) return false;
+      if ((day.shifts || []).some(y => String(y[0]).toLowerCase() === n && y[1] < req.end && req.start < y[2])) return false;
+    }
+    return true;
+  });
+}
 async function pushesFor(env, me, op, col, id, cur, next) {
   const out = [];
   if (col === "changes" && next && next.status === "pending" && (!cur || cur.status !== "pending")) {
@@ -424,8 +459,15 @@ async function pushesFor(env, me, op, col, id, cur, next) {
   if (col === "requests" && next && next.status === "open" && (op === "add" || (cur && cur.status !== "open"))) {
     const all = await listCol(env, "staff");
     const extra = next.kind === "extra", who = !extra && all.find(s => s.id === next.requesterId);
-    for (const s of all) if (s.active !== false && s.id !== next.requesterId && s.pushOpen !== false)
-      out.push({ to: s.id, data: { title: extra ? "Extra shift available" : "Shift needs cover", body: shiftWords(next) + " · " + next.position + (who ? " · " + who.name : ""), tag: "open-" + id, view: "open" } });
+    const can = await whoCanTake(env, next, all); // only people who could actually take it
+    if (next.callOff) {
+      for (const s of can) out.push({ to: s.id, data: { title: "Call-off: can you work?", body: shiftWords(next) + " · " + next.position + ". Tap to offer.", tag: "open-" + id, view: "open" } });
+      for (const s of all) if (s.active !== false && isMgr(s) && s.id !== me.id)
+        out.push({ to: s.id, data: { title: "Call-off", body: (who ? who.name : "Someone") + " can't make " + shiftWords(next) + (next.note ? " (" + String(next.note).slice(0, 60) + ")" : "") + ". " + can.length + " free and trained " + (can.length === 1 ? "person was" : "people were") + " alerted.", tag: "calloff-" + id, view: "manage" } });
+    } else {
+      for (const s of can) if (s.pushOpen !== false)
+        out.push({ to: s.id, data: { title: extra ? "Extra shift available" : "Shift needs cover", body: shiftWords(next) + " · " + next.position + (who ? " · " + who.name : ""), tag: "open-" + id, view: "open" } });
+    }
   }
   if (col === "messages" && op === "add" && String(next.conv).startsWith("dm:")) {
     const other = next.conv.split(":").slice(1).find(x => x !== me.id);
@@ -543,6 +585,7 @@ async function route(req, env, url, ctx) {
     if (typeof b.endpoint !== "string" || !b.endpoint.startsWith("https://") || b.endpoint.length > 1000 || typeof k.p256dh !== "string" || typeof k.auth !== "string") fail(400, "That phone's notification details look wrong.", "invalid");
     await env.DB.prepare("INSERT INTO push_subs (endpoint, staff_id, p256dh, auth, created_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(endpoint) DO UPDATE SET staff_id = excluded.staff_id, p256dh = excluded.p256dh, auth = excluded.auth")
       .bind(b.endpoint, me.id, k.p256dh, k.auth, Date.now()).run();
+    await env.DB.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES ('origin', ?1)").bind(url.origin).run(); // the nightly summary needs it
     return json({ ok: true });
   }
   if (path === "/api/push/unsubscribe" && method === "POST") {
@@ -619,6 +662,23 @@ async function route(req, env, url, ctx) {
 }
 
 // Daily cleanup (Cron Trigger in wrangler.jsonc): old chat, old tombstones, stale sessions and login counters.
+// Nightly: tell managers and leads how today's schedule differs from the posted one, and what still needs cover.
+async function dailySummary(env, now = Date.now()) {
+  const settings = (await listCol(env, "settings")).find(x => x.id === "main") || {}, tz = settings.tz || "America/Detroit";
+  const o = {}; for (const p of new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(now))) o[p.type] = p.value;
+  const today = o.year + "-" + o.month + "-" + o.day, dow = new Date(today + "T12:00:00Z").getUTCDay();
+  const mon = new Date(today + "T12:00:00Z"); mon.setUTCDate(mon.getUTCDate() - (dow + 6) % 7);
+  const wk = (await listCol(env, "schedules")).find(w => w.id === mon.toISOString().slice(0, 10)), day = wk && wk.days && wk.days[today];
+  const changed = day ? (day.shifts || []).filter(y => y[4]).length + (day.removed || []).length : 0;
+  const open = (await listCol(env, "requests")).filter(r => r.date === today && ["open", "review", "confirming"].includes(r.status)).length;
+  if (!changed && !open) return 0;
+  const parts = []; if (changed) parts.push(changed + " change" + (changed === 1 ? "" : "s") + " to the posted schedule"); if (open) parts.push(open + " shift" + (open === 1 ? "" : "s") + " still need" + (open === 1 ? "s" : "") + " cover");
+  const staff = await listCol(env, "staff"), to = staff.filter(s => s.active !== false && (isMgr(s) || s.role === "lead"));
+  const origin = ((await env.DB.prepare("SELECT value FROM kv WHERE key = 'origin'").first()) || {}).value;
+  if (!origin || !to.length) return 0;
+  await deliverPushes(env, to.map(s => ({ to: s.id, data: { title: "Today's schedule", body: "Today: " + parts.join(", ") + ". Tap for the list.", tag: "daily-" + today, view: "sched" } })), origin);
+  return to.length;
+}
 async function cleanup(env) {
   const now = Date.now();
   await env.DB.batch([
@@ -660,5 +720,5 @@ export default {
       return json({ error: "Something went wrong on the server. Try again.", code: "server" }, 500);
     }
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(ensureSchema(env).then(() => cleanup(env))); }
+  async scheduled(event, env, ctx) { ctx.waitUntil(ensureSchema(env).then(() => cleanup(env)).then(() => dailySummary(env)).catch(e => console.error("nightly", e))); }
 };

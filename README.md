@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.6.2: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.7.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).
@@ -145,6 +145,19 @@ Opening test mode for the first time, or tapping **Reset** on the test bar, asks
 
 - **Bottom bar:** everyone has seven slots with Request in the middle. The last slot is **Manage** for managers and leads, and **Profile** for everyone else. Manage has a **My profile** link.
 - **View as:** managers and admins can pick **View the app as** Employee, Lead or Manager on their profile. A banner shows while previewing, with **Back to my view**. Only the screens change: the account keeps its manager access, and anything done while previewing still counts as you.
+
+### Faster swaps and call-offs (v2.7)
+
+- **Days I can't work** (Profile): people mark weekdays they can never work. They aren't asked or alerted about those days, and managers see it on offers.
+- **Smarter alerts:** open-shift alerts only go to people who could take the shift: trained for the position, free at that time on the posted schedule, not on time off, and not marked unavailable that day. Managers aren't included (they hear about offers).
+- **Call-off:** on your own shift starting within 18 hours, **I can't make it** asks for a reason, posts the shift as a call-off, alerts the free and trained people right away, and tells managers (with how many were alerted).
+- **Open → By day:** the next two weeks day by day, every open shift on a day with checkboxes to **offer on several at once**, and who's working that day.
+- **Open → Trades:** post one of your shifts and say what you'd take instead (days and time of day). Coworkers with a matching shift that week tap **Offer my …**; you accept on the Schedule tab and a manager approves, then the schedule updates and the trade closes.
+- **Shift history:** each shift's menu shows its History: the posted original, covers, swaps, hour changes and manager edits.
+- **Undo:** managers can undo an approved cover (Approvals → Approved, or the shift's History), an approved swap or hour change, and their own schedule edits. The schedule goes back exactly as it was and the people affected get an alert. If the shift changed again since, the later change has to be undone first.
+- **Changes sheet:** on the Schedule tab, leads and managers tap **N changes ›** for a day's list of changes against the posted schedule plus anything still needing cover, with Print and Share/Copy.
+- **Morning summary:** the nightly job (about 4 a.m. Eastern) sends managers and leads "Today: N changes to the posted schedule, N shifts still need cover" when there's something to know. It uses the app's address saved the first time someone turns on notifications.
+- **Week report** shows schedule numbers only (hours, overtime risk, streaks, clopens, long shifts, days off on the schedule, coverage); no full-time/part-time or PTO counts.
 
 ## Phone notifications
 

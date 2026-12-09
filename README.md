@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.3.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.4.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).
@@ -117,6 +117,18 @@ Managers open **Schedule** → **Upload schedule PDF** and pick the weekly "All 
   - Re-uploading a PDF for a day with in-app changes shows a warning, because the PDF replaces that day.
 - **Tap to request cover:** tapping one of your own upcoming shifts opens Request cover with the date, hours and position filled in. Once a request exists, the shift shows "Cover requested" instead.
 - Schedules older than 8 weeks are cleared by the nightly cleanup. Everyone gets a "New schedule posted" notification the first time a week is uploaded.
+
+### Working from the schedule (v2.4)
+
+- **Store time:** shift times are the store's clock (Eastern by default; Manage → Settings → Store time zone). Call-off colors, "starts in" and "today" are right even on a phone set to Central.
+- **Approved cover updates the schedule:** the covering person replaces the requester (or takes the covered part of a longer shift). Approved extra shifts are added.
+- **Re-uploading a week:** the preview lists exactly what changes compared with what's posted, keeps changes made in the app (unless unticked), and only the people whose shifts changed get an alert. Managers see a notice when a day (like Sunday) is missing.
+- **Approval checks:** each offer shows time off, overlapping shifts, doubles, more than 40 hours that week, and clopens (closing one night, opening the next morning).
+- **Suggest people:** on an open request, a ranked list of people who are trained, free, under 40 hours and not clopening, with an Ask button that sends them an alert.
+- **Hours:** managers and leads get an Hours view on the Schedule tab (total per person, over 40, 12 h+ shifts, doubles, clopens). Everyone sees their own weekly total. The payroll report adds a Scheduled hours sheet.
+- **Calendar:** Schedule → Your week → Add to calendar gives a private link that keeps a phone calendar up to date (iPhone, Google, Outlook), or a one-time .ics download. Reset link turns the old one off.
+- **Add everyone:** Settings → Schedule names → Add all as users creates accounts for everyone on the schedule with role and position from their job title, then shows a printable sheet of one-time codes. Managers are listed for review, and names that might already have an account are left unticked.
+- **Cleanup:** Settings lists accounts not on the last two schedules (with Deactivate) and suggests main positions from job titles.
 
 ## Phone notifications
 

@@ -127,11 +127,11 @@ function filterDoc(me, col, id, d) {
   if (col === "requests") {
     if (sees(me) || (d.requesterId === me.id && d.kind !== "extra")) return d;
     if (d.kind === "extra") { // manager-posted extra shift: staff see the note, never which manager posted it
-      const { requesterId, outcome, outcomeBy, outcomeAt, excused, decidedBy, ...rest } = d;
+      const { requesterId, outcome, outcomeBy, outcomeAt, excused, decidedBy, asked, ...rest } = d;
       if (d.assignedTo === me.id) Object.assign(rest, { outcome, outcomeAt, excused });
       return rest;
     }
-    const { note, outcome, outcomeBy, outcomeAt, excused, decidedBy, ...rest } = d;
+    const { note, asked, outcome, outcomeBy, outcomeAt, excused, decidedBy, ...rest } = d;
     if (d.assignedTo === me.id) Object.assign(rest, { outcome, outcomeAt, excused });
     return rest;
   }
@@ -452,8 +452,46 @@ async function audit(env, me, action, text) {
 }
 async function readBody(req) { try { return await req.json(); } catch (e) { fail(400, "Bad request.", "invalid"); } }
 
+// ----- personal calendar feed: /api/cal/<secret>.ics (no login, the secret is the key; resettable)
+const randTok = () => { const b = crypto.getRandomValues(new Uint8Array(18)); return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+function zoned(ds, hm, nextDay, tz) { // store wall time -> UTC ms
+  const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const off = (ms) => { const o = {}; for (const p of f.formatToParts(new Date(ms))) o[p.type] = p.value; return Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute, +o.second) - Math.floor(ms / 1000) * 1000; };
+  const [y, mo, d] = ds.split("-").map(Number), [h, mi] = hm.split(":").map(Number);
+  const g = Date.UTC(y, mo - 1, d + (nextDay ? 1 : 0), h, mi); let t = g - off(g); const o2 = off(t); if (g - o2 !== t) t = g - o2; return t;
+}
+const icsTime = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const icsText = (s) => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+async function calendarFeed(env, token) {
+  const row = await env.DB.prepare("SELECT value FROM kv WHERE key = ?1").bind("cal:" + token).first();
+  if (!row) return null;
+  const st = (await listCol(env, "staff")).find(s => s.id === row.value);
+  if (!st || st.active === false) return null;
+  const name = String(st.schedName || st.name || "").trim().toLowerCase();
+  const settings = (await listCol(env, "settings")).find(s => s.id === "main") || {};
+  const tz = settings.tz || "America/Detroit", now = Date.now();
+  const nice = (j) => { j = String(j || "").replace(/\d+$/, "").trim(); return j ? j.charAt(0) + j.slice(1).toLowerCase() : "Shift"; };
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//DC SHIFTZ//Schedule//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:DC SH!FTZ shifts", "X-WR-TIMEZONE:" + tz, "REFRESH-INTERVAL;VALUE=DURATION:PT4H", "X-PUBLISHED-TTL:PT4H"];
+  for (const w of await listCol(env, "schedules")) for (const [date, day] of Object.entries(w.days || {})) for (const y of (day.shifts || [])) {
+    if (String(y[0]).toLowerCase() !== name) continue;
+    const a = zoned(date, y[1], false, tz), b = zoned(date, y[2], y[2] <= y[1], tz);
+    if (b < now - 14 * 864e5) continue;
+    lines.push("BEGIN:VEVENT", "UID:" + st.id + "-" + date + "-" + y[1].replace(":", "") + "@dc-shiftz", "DTSTAMP:" + icsTime(now), "DTSTART:" + icsTime(a), "DTEND:" + icsTime(b),
+      "SUMMARY:" + icsText("Work: " + nice(y[3])), "DESCRIPTION:" + icsText("From the DC SH!FTZ schedule. Changes there update this calendar."), "TRANSP:OPAQUE", "END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  return lines.map(l => { const out = []; while (l.length > 74) { out.push(l.slice(0, 74)); l = " " + l.slice(74); } out.push(l); return out.join("\r\n"); }).join("\r\n") + "\r\n";
+}
+
 async function route(req, env, url, ctx) {
   const path = url.pathname, method = req.method;
+
+  const cal = /^\/api\/cal\/([A-Za-z0-9_-]{20,40})\.ics$/.exec(path);
+  if (cal && method === "GET") {
+    const body = await calendarFeed(env, cal[1]);
+    if (!body) return new Response("Not found", { status: 404 });
+    return new Response(body, { headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "private, max-age=900", "content-disposition": "inline; filename=dc-shiftz.ics" } });
+  }
 
   if (path === "/api/status" && method === "GET") return json({ needsSetup: (await liveStaffCount(env)) === 0 });
 
@@ -489,6 +527,16 @@ async function route(req, env, url, ctx) {
   if (path === "/api/sync" && method === "GET") return handleSync(env, me, url);
   if (path === "/api/write" && method === "POST") return handleWrite(env, me, await readBody(req), ctx, url.origin);
 
+  if (path === "/api/cal/link" && method === "POST") { // this person's calendar link; reset makes the old one stop working
+    const b = await readBody(req), key = "calOf:" + me.id;
+    let tok = (await env.DB.prepare("SELECT value FROM kv WHERE key = ?1").bind(key).first() || {}).value;
+    if (tok && b.reset) { await env.DB.prepare("DELETE FROM kv WHERE key = ?1").bind("cal:" + tok).run(); tok = null; }
+    if (!tok) {
+      tok = randTok();
+      await env.DB.batch([env.DB.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)").bind(key, tok), env.DB.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)").bind("cal:" + tok, me.id)]);
+    }
+    return json({ path: "/api/cal/" + tok + ".ics" });
+  }
   if (path === "/api/push/key" && method === "GET") return json({ key: (await getVapid(env)).pub });
   if (path === "/api/push/subscribe" && method === "POST") {
     const b = await readBody(req), k = b.keys || {};

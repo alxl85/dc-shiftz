@@ -137,10 +137,32 @@ button.srow2:first-child{border-top:0}
 .sheet-h{display:grid;gap:2px}
 .sheet-h .sub{font-size:14px;color:var(--muted)}
 .menu{display:grid;gap:8px}
+a.btn{text-decoration:none;color:var(--ink)}
+a.btn.ok{color:#fff}
+.menu>.btn small{text-decoration:none}
 .menu>.btn{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:46px}
 .menu>.btn small{font-weight:400;color:var(--muted);font-size:12px;margin-left:8px;text-align:right}
 .sheet select,.sheet input[type=time],.sheet input[type=text],.sheet textarea{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:10px;width:100%;min-height:44px;min-width:0;color:var(--ink)}
 .srow2 .tag{font-size:12px;font-weight:700;color:var(--u2);grid-column:1 / -1}
+.bulk{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:46vh;overflow-y:auto}
+.bulk li label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 2px;border-top:1px solid var(--line)}
+.bulk li small{color:var(--muted);font-size:12px}
+.codes{width:100%;border-collapse:collapse;font-size:14px}
+.codes td{padding:6px 4px;border-top:1px solid var(--line)}
+.codes td.c{font-family:var(--font-mono);font-weight:700;letter-spacing:.12em;text-align:right}
+@media print{body>*:not(#sheet){display:none!important}#sheet{position:static;background:none;padding:0;display:block}#sheet .mcard{border:0;max-height:none;overflow:visible}#sheet .noprint{display:none!important}}
+.chk{grid-column:1 / -1;font-size:12px;display:grid;gap:1px;margin-top:2px}
+.chk .bad{color:var(--u1);font-weight:700}
+.chk .warn{color:var(--u2);font-weight:600}
+.chk .okc,.chk.muted{color:var(--muted)}
+.sug{margin-top:8px;display:grid;gap:6px}
+.suglist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.suglist li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.suglist li small{display:block;color:var(--muted);font-size:12px}
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 12px;border-top:1px solid var(--line);width:100%;background:var(--surface);border-left:0;border-right:0;border-bottom:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.hrow:first-child{border-top:0}
+.hrow .h{font-family:var(--font-mono);font-weight:700;text-align:right}
+.hrow .f{grid-column:1 / -1;display:flex;gap:4px;flex-wrap:wrap}
 .srow2 .add{font-size:12px;color:var(--muted);grid-column:1 / -1}
 .lrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
 .lrow:first-child{border-top:0}
@@ -404,7 +426,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.3.0</span>
+      <span class="ver">v2.4.0</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -706,6 +728,22 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
           <span class="hint">People on the uploaded schedule who don't have an app account yet. Add them as a new user, or link the name to someone who already has an account.</span>
           <div id="schedLinks"></div>
         </div>
+        <div class="panel" id="posCard" style="margin-top:12px" hidden>
+          <span class="flabel">Positions from job titles</span>
+          <span class="hint">The schedule's job titles suggest a different main position for these people. Their old main position stays as cross-training.</span>
+          <div id="posList"></div>
+        </div>
+        <div class="panel" id="leaveCard" style="margin-top:12px" hidden>
+          <span class="flabel">Not on recent schedules</span>
+          <span class="hint">These accounts are linked to a schedule name that isn't on the last two weeks posted. If they've left, deactivate them so they can't log in.</span>
+          <div id="leaveList"></div>
+        </div>
+        <form class="panel" id="tzForm" novalidate style="margin-top:12px">
+          <span class="flabel">Store time zone</span>
+          <div class="field"><label for="tzSel">Shift times are in</label><select id="tzSel"></select></div>
+          <span class="hint">Call-off colors, "starts in", and what counts as today use the store's clock, whatever time zone someone's phone is set to.</span>
+          <button class="btn" type="submit">Save</button>
+        </form>
         <form class="panel" id="payForm" novalidate style="margin-top:12px">
           <span class="flabel">Pay periods</span>
           <div class="fgrid">
@@ -922,12 +960,27 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const pad2 = (n) => String(n).padStart(2, "0");
   const dstr = (d) => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
-  const todayStr = () => dstr(new Date());
-  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return dstr(d); };
+  // Shift times are store wall-clock times (the schedule PDF is Eastern). Everything that compares a shift to "now"
+  // goes through the store's time zone, so a phone set to Central (or travelling) still sees the right urgency.
+  const STORE_TZS = { "America/Detroit": "Eastern (Michigan)", "America/Chicago": "Central", "America/Denver": "Mountain", "America/Los_Angeles": "Pacific" };
+  const storeTz = () => (S && S.settings && S.settings.tz) || "America/Detroit";
+  const _fmt = {};
+  function tzParts(ms, tz) {
+    const f = _fmt[tz] || (_fmt[tz] = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    const o = {}; for (const p of f.formatToParts(new Date(ms))) o[p.type] = p.value; return o;
+  }
+  const tzOffset = (ms, tz) => { const o = tzParts(ms, tz); return Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute, +o.second) - Math.floor(ms / 1000) * 1000; };
+  function storeEpoch(ds, hm, nextDay) { // store wall time -> epoch ms
+    const [y, mo, d] = ds.split("-").map(Number), [h, mi] = hm.split(":").map(Number), tz = storeTz();
+    const guess = Date.UTC(y, mo - 1, d + (nextDay ? 1 : 0), h, mi);
+    let t = guess - tzOffset(guess, tz); const o2 = tzOffset(t, tz); if (guess - o2 !== t) t = guess - o2; return t;
+  }
+  const todayStr = () => { const o = tzParts(Date.now(), storeTz()); return o.year + "-" + o.month + "-" + o.day; };
+  const addDays = (n) => { const d = parseDate(todayStr()); d.setDate(d.getDate() + n); return dstr(d); };
   const parseDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   function t12(hm) { let [h, m] = hm.split(":").map(Number); const ap = h >= 12 ? "p" : "a"; h = h % 12 || 12; return h + ":" + pad2(m) + ap; }
-  function startOf(r) { const d = parseDate(r.date); const [h, m] = r.start.split(":").map(Number); d.setHours(h, m, 0, 0); return d; }
-  function endOf(r) { const d = parseDate(r.date); const [h, m] = r.end.split(":").map(Number); d.setHours(h, m, 0, 0); if (r.end <= r.start) d.setDate(d.getDate() + 1); return d; }
+  function startOf(r) { return new Date(storeEpoch(r.date, r.start)); }
+  function endOf(r) { return new Date(storeEpoch(r.date, r.end, r.end <= r.start)); }
   const isFuture = (r) => startOf(r).getTime() > Date.now();
   function urg(r) { const h = (startOf(r) - Date.now()) / 36e5; return h <= 2 ? "u1" : h <= 24 ? "u2" : "u3"; }
   function dueText(r) {
@@ -1143,7 +1196,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     if (v === "account") prepAccount();
     if (v === "alerts") markAlertsRead();
     if (v === "chat" && !chatOk()) openTerms();
-    if (v === "manage") { $("hideMgmt").checked = !!(me() && me().hideMgmt); $("testCard").hidden = !(S.owner || isMgr()) || S.test; $("hrEmail").value = S.settings.hrEmail || ""; $("payAnchor").value = payCfg().anchor; $("payLen").value = String(payCfg().days); }
+    if (v === "manage") { $("hideMgmt").checked = !!(me() && me().hideMgmt); $("testCard").hidden = !(S.owner || isMgr()) || S.test; $("hrEmail").value = S.settings.hrEmail || ""; $("payAnchor").value = payCfg().anchor; $("payLen").value = String(payCfg().days);
+      $("tzSel").replaceChildren(...Object.entries(STORE_TZS).map(([v, l]) => el("option", { value: v }, l))); $("tzSel").value = storeTz(); }
     window.scrollTo(0, 0);
     render();
   }
@@ -1317,6 +1371,81 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     return [...new Set(recent.flatMap(w => Object.values(w.days || {}).flatMap(d => (d.shifts || []).map(x => x[0]))))].filter(n => !have.has(n.toLowerCase())).sort((a, b) => a.localeCompare(b));
   }
   const posOfJob = (job) => { const r = String(job || "").toUpperCase(); return /BUD/.test(r) ? "Budtender" : /RECEP/.test(r) ? "Reception" : /INV/.test(r) ? "Inventory" : /FULFILL|ONLINE/.test(r) ? "Online" : "Budtender"; };
+  const posOfJobStrict = (job) => { const r = String(job || "").toUpperCase(); return /BUD/.test(r) ? "Budtender" : /RECEP/.test(r) ? "Reception" : /INV/.test(r) ? "Inventory" : /FULFILL|ONLINE/.test(r) ? "Online" : null; };
+  const recentNames = () => new Set(S.scheds.slice(-2).flatMap(w => Object.values(w.days || {}).flatMap(d => (d.shifts || []).map(x => x[0].toLowerCase()))));
+  // linked accounts missing from the last two uploaded weeks (needs two weeks to say so)
+  const leavers = () => { if (S.scheds.length < 2) return []; const rec = recentNames(), all = new Set(schedNames().map(n => n.toLowerCase()));
+    return activeStaff().filter(x => x.id !== S.meId && !isAdminRole(x) && all.has(linkOf(x)) && !rec.has(linkOf(x))).sort((a, b) => a.name.localeCompare(b.name)); };
+  const posSuggestions = () => activeStaff().filter(x => !isMgrRole(x) && onSchedule(x)).map(x => { const job = jobOf(schedNames().find(n => n.toLowerCase() === linkOf(x)) || ""), to = posOfJobStrict(job); return to && to !== mainOf(x) ? { s: x, job, to } : null; }).filter(Boolean);
+  async function createAccount(name, job, role) { // returns the one-time code
+    const main = posOfJob(job), positions = [main];
+    if (S.test) {
+      const c = await uniqueCode(), salt = newSalt();
+      await C("staff").add({ name: name.slice(0, 30), role, main, cross: [], positions, schedName: name, pinSalt: salt, pinHash: await hashPin(salt, c), pinTemp: false, active: true, createdAt: Date.now(), createdBy: S.meId });
+      return c;
+    }
+    const r = await api.call("/api/staff", { data: { name: name.slice(0, 30), role, main, cross: [], schedName: name } });
+    return r.code;
+  }
+  function bulkAddSheet() {
+    const names = unlinkedNames(); if (!names.length) return;
+    // someone may already have an account under another name ("Alex" for Alexander Logan): leave those unticked
+    const free = activeStaff().filter(x => !onSchedule(x));
+    const maybe = (n) => { const f = n.split(" ")[0].toLowerCase(); return free.filter(x => { const a = x.name.split(" ")[0].toLowerCase(); return a.length >= 3 && (f.startsWith(a) || a.startsWith(f)); }); };
+    const rows = names.map(n => { const job = jobOf(n), role = roleOfJob(job), dup = maybe(n); return { n, job, role, dup, on: !dup.length }; });
+    const list = el("ul", { class: "bulk" }, rows.map(r => el("li", null, el("label", null,
+      el("input", { type: "checkbox", checked: r.on, onchange: (e) => { r.on = e.target.checked; count(); } }),
+      el("span", null, el("b", null, r.n), el("small", { style: "display:block" }, niceRole(r.job) + " → " + posOfJob(r.job)),
+        r.dup.length ? el("small", { style: "display:block;color:var(--u2);font-weight:600" }, "Might already be " + r.dup.map(x => x.name).join(" or ") + ". Link instead?") : null),
+      el("span", { class: "badge " + (r.role === "management" ? "b-bad" : r.role === "lead" ? "b-wait" : "b-gone") }, roleLabel(r.role))))));
+    const go = el("button", { class: "btn ok", type: "button" });
+    const warn = el("div", { class: "memo" });
+    const count = () => { const on = rows.filter(r => r.on), m = on.filter(r => r.role === "management").length; go.textContent = "Create " + on.length + " account" + (on.length === 1 ? "" : "s"); go.disabled = !on.length;
+      warn.hidden = !m; warn.textContent = m + (m === 1 ? " person gets" : " people get") + " Manager (full access) from their job title. Untick anyone who shouldn't."; };
+    count();
+    go.onclick = busy(go, async () => {
+      const made = [];
+      for (const r of rows.filter(r => r.on)) {
+        go.textContent = "Creating " + (made.length + 1) + " of " + rows.filter(x => x.on).length + "…";
+        try { made.push([r.n, await createAccount(r.n, r.job, r.role)]); } catch (e) { made.push([r.n, null]); }
+      }
+      await S.db.sync().catch(() => {});
+      await audit("staff_added", null, me().name + " added " + made.filter(m => m[1]).length + " people from the schedule");
+      codeSheet(made);
+    });
+    openSheet(el("div", { class: "sheet-h" }, el("h2", null, "Add everyone from the schedule"), el("span", { class: "sub" }, "Each gets an account linked to their schedule name, with role and main position from their job title, and a one-time login code.")),
+      list, warn, el("div", { class: "actions" }, go));
+  }
+  function codeSheet(made) {
+    const ok = made.filter(m => m[1]), bad = made.filter(m => !m[1]);
+    const copy = el("button", { class: "btn", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(ok.map(m => m[0] + ": " + m[1]).join("\n")); toast("Copied."); } catch (e) { toast("Couldn't copy. Use Print instead."); } } }, "Copy");
+    openSheet(el("div", { class: "sheet-h" }, el("h2", null, "One-time login codes"), el("span", { class: "sub" }, "DC SH!FTZ · " + location.host + " · Each person picks their own code the first time they log in. These codes are only shown now.")),
+      el("table", { class: "codes" }, el("tbody", null, ok.map(m => el("tr", null, el("td", null, m[0]), el("td", { class: "c" }, m[1]))))),
+      bad.length ? el("div", { class: "memo" }, "Couldn't create: " + bad.map(m => m[0]).join(", ") + ". Try them one at a time from Staff.") : null,
+      el("div", { class: "actions noprint" }, el("button", { class: "btn ok", type: "button", onclick: () => window.print() }, "Print"), copy));
+  }
+  function renderLeavers() {
+    const L = leavers(); $("leaveCard").hidden = !isMgr() || !L.length; if ($("leaveCard").hidden) return;
+    $("leaveList").replaceChildren(...L.map(x => el("div", { class: "lrow" },
+      el("div", null, el("div", { class: "nm" }, x.name), el("div", { class: "rl" }, (x.schedName || x.name) + " · " + roleLabel(x.role))),
+      twoTap("Deactivate", "Tap again", "no", async () => { await D("staff", x.id).update({ active: false }); await audit("staff_deactivated", null, me().name + " deactivated " + x.name + " (not on recent schedules)"); toast(x.name + " can no longer log in."); }))));
+  }
+  function renderPosSug() {
+    const L = posSuggestions(); $("posCard").hidden = !isMgr() || !L.length; if ($("posCard").hidden) return;
+    const pick = new Set(L.map(x => x.s.id));
+    const go = el("button", { class: "btn ok", type: "button" }, "Update " + L.length);
+    go.onclick = busy(go, async () => {
+      for (const x of L.filter(x => pick.has(x.s.id))) {
+        const cross = [...new Set([...crossOf(x.s), mainOf(x.s)])].filter(p => p && p !== x.to);
+        await D("staff", x.s.id).update({ main: x.to, cross, positions: [x.to, ...cross] });
+      }
+      await audit("staff_updated", null, me().name + " updated main positions from schedule job titles for " + pick.size + " people");
+      toast("Positions updated.");
+    });
+    $("posList").replaceChildren(el("ul", { class: "bulk" }, L.map(x => el("li", null, el("label", null,
+      el("input", { type: "checkbox", checked: true, onchange: (e) => { e.target.checked ? pick.add(x.s.id) : pick.delete(x.s.id); go.textContent = "Update " + pick.size; go.disabled = !pick.size; } }),
+      el("span", null, el("b", null, x.s.name), el("small", { style: "display:block" }, (mainOf(x.s) || "None") + " → " + x.to + " (" + niceRole(x.job) + ")")), el("span"))))), el("div", { class: "actions", style: "margin-top:8px" }, go));
+  }
   const roleOfJob = (job) => { const r = String(job || "").toUpperCase(); return /MANAGE|^ASM$|^GM$|^SM$/.test(r) ? "management" : /LEAD/.test(r) ? "lead" : "employee"; };
   async function addFromSchedule(name) {
     if (!isMgr()) return;
@@ -1359,8 +1488,9 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       }
       return el("div", { class: "lrow" }, kids);
     });
+    const bulk = el("button", { class: "btn ok block", type: "button", style: "margin-bottom:8px", onclick: bulkAddSheet }, "Add all " + names.length + " as users…");
     const more = !q && !S.linkAll && hits.length > shown.length ? el("button", { class: "linkbtn", type: "button", style: "font-size:14px;margin-top:6px", onclick: () => { S.linkAll = true; renderSchedLinks(); } }, "Show all " + hits.length) : null;
-    box.replaceChildren(...[find, rows.length ? el("div", null, rows) : el("span", { class: "hint" }, "No names match."), more].filter(Boolean));
+    box.replaceChildren(...[bulk, find, rows.length ? el("div", null, rows) : el("span", { class: "hint" }, "No names match."), more].filter(Boolean));
     if (hadFocus) { const f = $("slFind"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
   }
   const ROLE_WORDS = { INVMGR: "Inventory manager", ASM: "Assistant store manager", GM: "General manager", SM: "Store manager" };
@@ -1409,6 +1539,62 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   const staffFor = (name) => activeStaff().find(s => linkOf(s) === name.toLowerCase()) || null;
   const weekShifts = (wk, f) => { const w = S.scheds.find(x => x.id === wk); return w ? Array.from({ length: 7 }, (_, i) => plusDays(wk, i)).flatMap(k => ((w.days[k] && w.days[k].shifts) || []).filter(x => f(k, x)).map(x => [k, x])) : []; };
   const shiftWords = (k, x) => dayShort(k) + " · " + t12(x[1]) + "–" + t12(x[2]);
+  // ----- hours and checks from the schedule
+  const spanH = (a, b) => { const [h1, m1] = a.split(":").map(Number), [h2, m2] = b.split(":").map(Number); let d = (h2 * 60 + m2) - (h1 * 60 + m1); if (d <= 0) d += 1440; return d / 60; };
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const schedOfDay = (date) => { const w = S.scheds.find(x => x.id === mondayOf(date)); return (w && w.days && w.days[date]) || null; };
+  const shiftsOn = (name, date) => { const d = schedOfDay(date); return d ? (d.shifts || []).filter(y => y[0].toLowerCase() === name) : []; };
+  const offOn = (name, date) => { const d = schedOfDay(date); return d ? (d.off || []).find(y => y[0].toLowerCase() === name) || null : null; };
+  function weekHours(name, wk) { let h = 0; for (let i = 0; i < 7; i++) for (const y of shiftsOn(name, plusDays(wk, i))) h += spanH(y[1], y[2]); return r1(h); }
+  // warnings for giving `staffId` the shift r ({date,start,end}); [] when nothing's wrong, null when the schedule can't tell
+  function shiftChecks(staffId, r) {
+    const st = S.staff[staffId]; if (!st || !S.scheds.some(w => w.id === mondayOf(r.date))) return null;
+    const n = linkOf(st); if (!schedNames().some(x => x.toLowerCase() === n)) return null;
+    const out = [], off = offOn(n, r.date);
+    if (off) out.push({ hard: true, t: "On time off that day (" + (off[1] || "time off") + ")" });
+    for (const y of shiftsOn(n, r.date)) {
+      if (y[1] < r.end && r.start < y[2]) out.push({ hard: true, t: "Already working " + t12(y[1]) + "–" + t12(y[2]) + " (overlaps)" });
+      else out.push({ t: "Also working " + t12(y[1]) + "–" + t12(y[2]) + " that day (a double)" });
+    }
+    const before = weekHours(n, mondayOf(r.date)), after = r1(before + spanH(r.start, r.end));
+    if (after > 40) out.push({ t: "Would be " + after + " h this week (over 40)" });
+    const prev = shiftsOn(n, plusDays(r.date, -1)).filter(y => y[2] >= "21:00"), next = shiftsOn(n, plusDays(r.date, 1)).filter(y => y[1] <= "10:00");
+    if (r.start <= "10:00" && prev.length) out.push({ t: "Clopen: closes " + dayShort(plusDays(r.date, -1)).slice(0, 3) + " at " + t12(prev[0][2]) + ", then opens at " + t12(r.start) });
+    if (r.end >= "21:00" && next.length) out.push({ t: "Clopen: closes at " + t12(r.end) + ", then opens " + dayShort(plusDays(r.date, 1)).slice(0, 3) + " at " + t12(next[0][1]) });
+    out.hours = { before, after };
+    return out;
+  }
+  function checkLines(staffId, r) {
+    const c = shiftChecks(staffId, r);
+    if (c === null) return S.scheds.length ? el("div", { class: "chk muted" }, "Not on the schedule, so hours and conflicts can't be checked") : null;
+    return el("div", { class: "chk" }, c.length ? c.map(x => el("div", { class: x.hard ? "bad" : "warn" }, x.t)) : el("div", { class: "okc" }, "No conflicts · " + c.hours.after + " h this week with this shift"));
+  }
+  // people to ask: trained, not working or off then, under 40 h, no clopen; not working that day first, then fewest hours
+  function suggestFor(r) {
+    const asked = new Set(volsFor(r.id).map(v => v.staffId)); asked.add(r.requesterId);
+    const out = [];
+    for (const s of activeStaff()) {
+      if (asked.has(s.id) || isMgrRole(s) || !eligible(s, r.position)) continue;
+      const c = shiftChecks(s.id, r); if (c === null || c.some(x => x.hard || /over 40|Clopen/.test(x.t))) continue;
+      out.push({ s, c, busy: c.some(x => /double/.test(x.t)) ? 1 : 0, h: c.hours.before });
+    }
+    return out.sort((a, b) => a.busy - b.busy || a.h - b.h || a.s.name.localeCompare(b.s.name));
+  }
+  function suggestBlock(r) {
+    const key = "sug|" + r.id, open = openDet.has(key), list = suggestFor(r);
+    const tog = el("button", { class: "linkbtn", type: "button", onclick: () => { open ? openDet.delete(key) : openDet.add(key); render(); } }, (open ? "Hide" : "Suggest people") + " (" + list.length + " free)");
+    if (!open) return el("div", { style: "margin-top:6px" }, tog);
+    const askedIds = new Set(r.asked || []);
+    return el("div", { class: "sug" }, tog, list.length ? el("ul", { class: "suglist" }, list.slice(0, 8).map(({ s, c }) => {
+      const done = askedIds.has(s.id), b = el("button", { class: "btn sm", type: "button", disabled: done }, done ? "Asked" : "Ask");
+      b.onclick = busy(b, async () => {
+        await notify(s.id, "info", r, "Can you pick up " + shiftLabel(r) + " (" + r.position + ")? Offer on it in Open shifts if you can.");
+        await reqRef(r.id).update({ asked: [...askedIds, s.id], updatedAt: Date.now() });
+        toast("Asked " + s.name + ".");
+      });
+      return el("li", null, el("span", null, el("b", null, s.name), el("small", null, (c.some(x => /double/.test(x.t)) ? "works earlier/later that day · " : "off that day · ") + c.hours.before + " h this week")), b);
+    })) : el("div", { class: "hint" }, "No one trained for " + r.position + " is free without overtime, a clopen or a conflict."));
+  }
   function closeSheet() { const m = $("sheet"); if (m) m.remove(); }
   function openSheet(...kids) {
     closeSheet();
@@ -1438,7 +1624,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         items.push(item("Link to an existing account", null, () => { closeSheet(); S.linkOpen = x[0]; S.linkAll = true; setView("manage"); setMView("settings"); const f = $("slFind"); if (f) { f.value = x[0]; renderSchedLinks(); } }));
       }
       items.push(twoTap("Remove from schedule", "Tap again to remove", "no", async () => {
-        await editSchedule(wk, (days) => { const L = days[date].shifts, i = L.findIndex(y => sameShift(y, x[0], x[1], x[2])); if (i < 0) throw userErr("That shift already changed. Close and try again."); L.splice(i, 1); });
+        await editSchedule(wk, (days) => { const i = days[date].shifts.findIndex(y => sameShift(y, x[0], x[1], x[2])); if (i < 0) throw userErr("That shift already changed. Close and try again."); dropEntry(days[date], i); });
         await audit("schedule_edited", null, me().name + " removed " + x[0] + "'s " + shiftWords(date, x) + " shift from the schedule");
         closeSheet(); toast("Removed from the schedule.");
       }));
@@ -1464,12 +1650,38 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     return (c.type === "swap" ? "Swap requested: " : "Hours change requested: ") + who + (c.status === "confirming" ? " (waiting for " + nameOf(c.withId) + ")" : " (waiting for a manager)");
   }
   // apply a change to a week's schedule (managers only; the server enforces it)
+  // in-app changes are remembered on the entry: [name, start, end, job, "changed", original [name, start, end] | null if added in the app]
+  const track = (y) => { if (y[5] === undefined) y[5] = [y[0], y[1], y[2]]; y[4] = "changed"; };
+  const addEntry = (days, date, y) => { days[date].shifts.push([y[0], y[1], y[2], y[3] || "", "changed", null]); };
+  const dropEntry = (day, i) => { const y = day.shifts[i]; day.shifts.splice(i, 1); if (y[5] !== null) (day.removed = day.removed || []).push(y[5] || [y[0], y[1], y[2]]); };
   async function editSchedule(wk, fn) {
     const w = S.scheds.find(x => x.id === wk); if (!w) throw userErr("That week isn't on the schedule anymore.");
     const days = JSON.parse(JSON.stringify(w.days || {}));
-    fn(days);
+    if (fn(days) === false) return false;
     for (const k of Object.keys(days)) days[k].shifts.sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]));
     await D("schedules", wk).set({ ...w, id: undefined, days, editedBy: S.meId, editedAt: Date.now() });
+    return true;
+  }
+  const JOB_OF_POS = { Budtender: "BUDTENDER", Reception: "RECEPTIONIST", Inventory: "INVENTORY SPECIALIST", Online: "FULFILLMENT" };
+  const schedNameOf = (id) => { const st = S.staff[id]; return st ? (st.schedName || st.name) : null; };
+  // put an approved cover (or extra shift) on the schedule; returns false when there's nothing to change
+  function applyCover(days, cur, toName) {
+    const day = days[cur.date]; if (!day) return false;
+    const L = day.shifts;
+    if (isExtra(cur)) { addEntry(days, cur.date, [toName, cur.start, cur.end, JOB_OF_POS[cur.position] || ""]); return true; }
+    const from = linkOf(S.staff[cur.requesterId]);
+    const y = L.find(x => x[0].toLowerCase() === from && x[1] < cur.end && cur.start < x[2]);
+    if (!y) return false;
+    track(y);
+    if (cur.start <= y[1] && cur.end >= y[2]) { y[0] = toName; return true; }          // the whole shift
+    if (cur.start <= y[1]) { addEntry(days, cur.date, [toName, y[1], cur.end, y[3]]); y[1] = cur.end; return true; }   // the start
+    if (cur.end >= y[2]) { addEntry(days, cur.date, [toName, cur.start, y[2], y[3]]); y[2] = cur.start; return true; } // the end
+    addEntry(days, cur.date, [toName, cur.start, cur.end, y[3]]); addEntry(days, cur.date, [y[0], cur.end, y[2], y[3]]); y[2] = cur.start; return true; // the middle
+  }
+  async function coverOnSchedule(cur, staffId) {
+    const wk = mondayOf(cur.date); if (!S.scheds.some(w => w.id === wk)) return "";
+    try { return (await editSchedule(wk, (days) => applyCover(days, cur, schedNameOf(staffId)))) ? " The schedule is updated." : ""; }
+    catch (e) { console.warn(e); return " (Couldn't update the schedule: " + (e.userMsg || "try editing it from the Schedule tab") + ")"; }
   }
   const findShift = (days, date, name, start, end) => { const L = (days[date] && days[date].shifts) || []; const i = L.findIndex(y => sameShift(y, name, start, end)); return i < 0 ? null : L[i]; };
   const timeField = (id, label, v) => el("div", { class: "field" }, el("label", { for: id }, label), el("input", { type: "time", id, value: v }));
@@ -1479,7 +1691,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     save.onclick = busy(save, async () => {
       const ns = $("shStart").value, ne = $("shEnd").value, job = $("shJob").value.trim().toUpperCase() || x[3];
       if (!ns || !ne || ns === ne) { err.textContent = "Set a start and end time."; return; }
-      await editSchedule(mondayOf(date), (days) => { const y = findShift(days, date, x[0], x[1], x[2]); if (!y) throw userErr("That shift already changed. Close and try again."); y[1] = ns; y[2] = ne; y[3] = job; y[4] = "changed"; });
+      await editSchedule(mondayOf(date), (days) => { const y = findShift(days, date, x[0], x[1], x[2]); if (!y) throw userErr("That shift already changed. Close and try again."); track(y); y[1] = ns; y[2] = ne; y[3] = job; });
       await audit("schedule_edited", null, me().name + " changed " + x[0] + "'s " + dayShort(date) + " shift from " + t12(x[1]) + "–" + t12(x[2]) + " to " + t12(ns) + "–" + t12(ne));
       const st = staffFor(x[0]); if (st && st.id !== S.meId) await notify(st.id, "change", null, "Your " + dayShort(date) + " shift is now " + t12(ns) + "–" + t12(ne) + " (was " + t12(x[1]) + "–" + t12(x[2]) + ").");
       closeSheet(); toast("Hours changed.");
@@ -1495,7 +1707,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const save = el("button", { class: "btn ok", type: "button" }, "Give shift");
     save.onclick = busy(save, async () => {
       const to = sel.value; if (!to) return toast("Pick who gets the shift.");
-      await editSchedule(mondayOf(date), (days) => { const y = findShift(days, date, x[0], x[1], x[2]); if (!y) throw userErr("That shift already changed. Close and try again."); y[0] = to; y[4] = "changed"; });
+      await editSchedule(mondayOf(date), (days) => { const y = findShift(days, date, x[0], x[1], x[2]); if (!y) throw userErr("That shift already changed. Close and try again."); track(y); y[0] = to; });
       await audit("schedule_edited", null, me().name + " gave " + x[0] + "'s " + shiftWords(date, x) + " shift to " + to);
       const a = staffFor(x[0]), b = staffFor(to);
       if (a && a.id !== S.meId) await notify(a.id, "change", null, "Your " + shiftWords(date, x) + " shift was given to " + to + ". You're off that shift.");
@@ -1517,10 +1729,11 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const save = el("button", { class: "btn ok", type: "button" }, mgr ? "Switch shifts" : "Send swap request");
     save.onclick = busy(save, async () => {
       if (!toSel.value) return toast("Pick the shift to swap with.");
+      await S.db.sync().catch(() => {}); // make sure both shifts still look like this before asking anyone
       const [k1, a] = pick(fromSel.value), [k2, b] = pick(toSel.value);
       if (!a || !b) throw userErr("One of those shifts changed. Close and try again.");
       if (mgr) {
-        await editSchedule(wk, (days) => { const p = findShift(days, k1, a[0], a[1], a[2]), q = findShift(days, k2, b[0], b[1], b[2]); if (!p || !q) throw userErr("One of those shifts changed. Close and try again."); const t = p[0]; p[0] = q[0]; q[0] = t; p[4] = q[4] = "changed"; });
+        await editSchedule(wk, (days) => { const p = findShift(days, k1, a[0], a[1], a[2]), q = findShift(days, k2, b[0], b[1], b[2]); if (!p || !q) throw userErr("One of those shifts changed. Close and try again."); track(p); track(q); const t = p[0]; p[0] = q[0]; q[0] = t; });
         await audit("schedule_edited", null, me().name + " switched " + a[0] + " (" + shiftWords(k1, a) + ") with " + b[0] + " (" + shiftWords(k2, b) + ")");
         for (const [who, gets] of [[a[0], [k2, b]], [b[0], [k1, a]]]) { const st = staffFor(who); if (st && st.id !== S.meId) await notify(st.id, "change", null, "Your shift was switched. You now work " + shiftWords(gets[0], gets[1]) + "."); }
         closeSheet(); toast("Shifts switched."); return;
@@ -1545,6 +1758,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       const ns = $("shStart").value, ne = $("shEnd").value;
       if (!ns || !ne || ns === ne) { err.textContent = "Set a start and end time."; return; }
       if (ns === x[1] && ne === x[2]) { err.textContent = "Those are the hours you already have."; return; }
+      await S.db.sync().catch(() => {});
+      if (!findShift((S.scheds.find(w => w.id === mondayOf(date)) || { days: {} }).days, date, x[0], x[1], x[2])) { err.textContent = "This shift just changed on the schedule. Close and tap it again."; return; }
       await C("changes").add({ type: "hours", requesterId: S.meId, status: "pending", withId: null, week: mondayOf(date), date, name: x[0], start: x[1], end: x[2], role: x[3] || "",
         newStart: ns, newEnd: ne, note: $("shNote").value.trim(), createdAt: Date.now(), updatedAt: Date.now(), decidedBy: null });
       await audit("change_requested", null, me().name + " asked to change " + shiftWords(date, x) + " to " + t12(ns) + "–" + t12(ne));
@@ -1564,9 +1779,9 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     if (ok) {
       await editSchedule(c.week, (days) => {
         const p = findShift(days, c.date, c.name, c.start, c.end); if (!p) throw userErr("That shift changed on the schedule since the request. Deny it and ask them to send a new one.");
-        if (c.type === "hours") { p[1] = c.newStart; p[2] = c.newEnd; p[4] = "changed"; return; }
+        if (c.type === "hours") { track(p); p[1] = c.newStart; p[2] = c.newEnd; return; }
         const q = findShift(days, c.other.date, c.other.name, c.other.start, c.other.end); if (!q) throw userErr("The other shift changed on the schedule since the request. Deny it and ask them to send a new one.");
-        const t = p[0]; p[0] = q[0]; q[0] = t; p[4] = q[4] = "changed";
+        track(p); track(q); const t = p[0]; p[0] = q[0]; q[0] = t;
       });
     }
     await D("changes", c.id).update({ status: ok ? "approved" : "denied", decidedBy: S.meId, decidedAt: Date.now(), updatedAt: Date.now() });
@@ -1587,6 +1802,20 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const yes = el("button", { class: "btn ok", type: "button" }, "Approve"); yes.onclick = busy(yes, () => decideChange(c, true));
     return el("div", { class: "panel", style: "gap:8px" }, kids, el("div", { class: "actions" }, yes, twoTap("Deny", "Tap again to deny", "no", () => decideChange(c, false))));
   }
+  async function calendarSheet() {
+    let link;
+    try { link = location.origin + (await api.call("/api/cal/link", {})).path; } catch (e) { return toast(e.userMsg || "Couldn't make your calendar link. Try again."); }
+    const web = link.replace(/^https?:/, "webcal:");
+    const copy = el("button", { class: "btn", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(link); toast("Link copied."); } catch (e) { toast(link); } } }, el("span", null, "Copy link"), el("small", null, "for any calendar app"));
+    const reset = twoTap("Reset link", "Tap again: old link stops working", "no", async () => { await api.call("/api/cal/link", { reset: true }); closeSheet(); toast("New link made. Subscribe again with it."); });
+    openSheet(el("div", { class: "sheet-h" }, el("h2", null, "Add your shifts to your calendar"), el("span", { class: "sub" }, "Subscribing keeps your calendar up to date when the schedule changes (calendars refresh every few hours).")),
+      el("div", { class: "menu" },
+        el("a", { class: "btn ok", href: web }, el("span", null, "Subscribe (iPhone, Mac, Outlook)"), el("small", null, "keeps updating")),
+        el("a", { class: "btn", href: "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(web), target: "_blank", rel: "noopener" }, el("span", null, "Google Calendar"), el("small", null, "keeps updating")),
+        el("a", { class: "btn", href: link, download: "dc-shiftz.ics" }, el("span", null, "Download .ics"), el("small", null, "one-time copy")),
+        copy, reset),
+      S.test ? el("p", { class: "hint", style: "margin:0" }, "The calendar uses the live schedule, not test mode.") : el("p", { class: "hint", style: "margin:0" }, "Keep the link to yourself: anyone with it can see your shifts."));
+  }
   function renderSchedUpload() {
     $("schedUp").hidden = !isMgr();
     if (!isMgr()) return;
@@ -1596,14 +1825,16 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const dates = Object.keys(r.days).sort();
     const nS = dates.reduce((a, k) => a + r.days[k].shifts.length, 0), nO = dates.reduce((a, k) => a + r.days[k].off.length, 0);
     const keep = have ? Object.keys(have.days || {}).filter(k => !r.days[k]).sort() : [];
-    const edited = have ? dates.filter(k => have.days[k] && (have.days[k].shifts || []).some(y => y[4])) : [];
+    const m = mergeUpload(have, r.days, d.keepApp !== false), diff = have ? schedDiff(have.days, m.days) : [];
     const save = el("button", { class: "btn ok", type: "button" }, "Save schedule");
     save.onclick = busy(save, async () => {
-      const days = { ...((have && have.days) || {}), ...r.days };
+      const days = { ...((have && have.days) || {}), ...m.days };
       await D("schedules", r.weekStart).set({ weekStart: r.weekStart, days, fileName: d.fileName, uploadedBy: S.meId, uploadedAt: Date.now() });
       await audit("schedule_uploaded", null, me().name + " uploaded the schedule for the week of " + dayShort(r.weekStart) + " (" + dates.map(k => DOW[parseDate(k).getDay()]).join(", ") + ")");
+      let told = 0;
+      if (have) for (const [name, lines] of Object.entries(groupDiff(diff))) { const st = staffFor(name); if (st && st.id !== S.meId) { told++; await notify(st.id, "change", null, "Your schedule changed: " + lines.join("; ") + "."); } }
       S.schedDraft = null; S.schedWeek = r.weekStart; S.schedDay = null;
-      toast("Schedule saved. Everyone can see it now."); render();
+      toast(have ? "Schedule updated. " + (told ? told + (told === 1 ? " person was" : " people were") + " told about their changes." : "No one's shifts changed.") : "Schedule saved. Everyone can see it now."); render();
     });
     const cancel = el("button", { class: "btn ghost", type: "button", onclick: () => { S.schedDraft = null; render(); } }, "Cancel");
     $("schedPreview").replaceChildren(el("div", { class: "panel" },
@@ -1612,9 +1843,54 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         el("span", null, nS + " shifts" + (nO ? " · " + nO + " time off" : "") + " · from " + d.fileName),
         el("span", { class: "hint" }, dates.map(k => DOW[parseDate(k).getDay()] + " " + r.days[k].shifts.length).join(" · ")),
         r.missing.length ? el("span", { class: "memo" }, "Not in this PDF: " + r.missing.join(", ") + ". " + (r.missing.includes("Sunday") ? "The right edge of the page is probably cut off. Print in landscape or scale it down so all 7 days fit, or upload a second PDF that has the missing day; it gets added to this week." : "Upload a PDF that has those days and they get added to this week.")) : null,
-        edited.length ? el("span", { class: "memo" }, "Shifts were changed in the app on " + edited.map(k => DOW[parseDate(k).getDay()]).join(", ") + ". Saving replaces those days with the PDF, so make sure the PDF has the same changes.") : null,
+        m.app ? el("label", { class: "check", style: "margin:4px 0" }, el("input", { type: "checkbox", id: "keepApp", checked: d.keepApp !== false, onchange: (e) => { d.keepApp = e.target.checked; render(); } }),
+          el("span", null, "Keep the " + m.app + " change" + (m.app === 1 ? "" : "s") + " made in the app (approved covers, swaps and edits)" + (m.conflicts ? ". " + m.conflicts + " can't be matched to this PDF and will be dropped." : ""))) : null,
+        have ? diffView(diff) : null,
         have ? el("span", { class: "hint" }, "This week is already posted. Saving replaces " + dates.map(k => DOW[parseDate(k).getDay()]).join(", ") + (keep.length ? " and keeps " + keep.map(k => DOW[parseDate(k).getDay()]).join(", ") + " as is." : ".")) : null),
       el("div", { class: "actions" }, save, cancel)));
+  }
+  // re-upload: start from the PDF, then re-apply what was changed in the app (unless the manager says not to)
+  function mergeUpload(have, pdfDays, keepApp) {
+    const days = JSON.parse(JSON.stringify(pdfDays)); let app = 0, conflicts = 0;
+    if (!have) return { days, app, conflicts };
+    for (const k of Object.keys(days)) {
+      const old = have.days && have.days[k]; if (!old) continue;
+      const changed = (old.shifts || []).filter(y => y[4]), removed = old.removed || [];
+      app += changed.length + removed.length;
+      if (!keepApp) continue;
+      const L = days[k].shifts, idx = (n, a, b) => L.findIndex(y => sameShift(y, n, a, b) && !y[4]);
+      for (const o of removed) { const i = idx(o[0], o[1], o[2]); if (i >= 0) L.splice(i, 1); else conflicts++; }
+      for (const y of changed) {
+        if (y[5] === null) { if (!L.some(z => sameShift(z, y[0], y[1], y[2]))) L.push([...y]); continue; }
+        const i = idx(y[5][0], y[5][1], y[5][2]);
+        if (i >= 0) L[i] = [...y]; else if (!L.some(z => sameShift(z, y[0], y[1], y[2]))) conflicts++;
+      }
+      if (removed.length) days[k].removed = removed.slice();
+      L.sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]));
+    }
+    return { days, app, conflicts };
+  }
+  function schedDiff(oldDays, newDays) { // [{ date, name, was:[s,e]|null, now:[s,e]|null }]
+    const out = [];
+    for (const k of Object.keys(newDays).sort()) {
+      const a = ((oldDays[k] && oldDays[k].shifts) || []), b = newDays[k].shifts || [];
+      if (!oldDays[k]) continue;
+      const key = (y) => y[0] + "|" + y[1] + "|" + y[2], A = new Set(a.map(key)), B = new Set(b.map(key));
+      const gone = a.filter(y => !B.has(key(y))), added = b.filter(y => !A.has(key(y)));
+      for (const y of added) { const j = gone.findIndex(z => z[0] === y[0]); if (j >= 0) { out.push({ date: k, name: y[0], was: [gone[j][1], gone[j][2]], now: [y[1], y[2]] }); gone.splice(j, 1); } else out.push({ date: k, name: y[0], was: null, now: [y[1], y[2]] }); }
+      for (const y of gone) out.push({ date: k, name: y[0], was: [y[1], y[2]], now: null });
+    }
+    return out;
+  }
+  const diffLine = (c, withName) => (withName ? c.name + ": " : "") + dayShort(c.date) + " " + (c.was && c.now ? t12(c.now[0]) + "–" + t12(c.now[1]) + " (was " + t12(c.was[0]) + "–" + t12(c.was[1]) + ")" : c.now ? "added " + t12(c.now[0]) + "–" + t12(c.now[1]) : "removed " + t12(c.was[0]) + "–" + t12(c.was[1]));
+  const groupDiff = (diff) => diff.reduce((o, c) => ((o[c.name] = o[c.name] || []).push(diffLine(c, false)), o), {});
+  function diffView(diff) {
+    if (!diff.length) return el("span", { class: "hint" }, "Compared with what's posted: no shifts change.");
+    const box = el("div", { class: "pv" }, el("strong", { style: "margin-top:6px" }, "Compared with what's posted: " + diff.length + " change" + (diff.length === 1 ? "" : "s") + " for " + Object.keys(groupDiff(diff)).length + " people (they'll get an alert)"));
+    const lines = diff.map(c => el("span", { class: "hint" }, diffLine(c, true)));
+    box.append(...lines.slice(0, 8));
+    if (lines.length > 8) { const more = el("button", { class: "linkbtn", type: "button", onclick: () => { more.replaceWith(...lines.slice(8)); } }, "Show all " + lines.length); box.append(more); }
+    return box;
   }
   $("schedFile").addEventListener("change", async () => {
     const f = $("schedFile").files[0]; $("schedFile").value = ""; if (!f) return;
@@ -1644,7 +1920,15 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     }));
     const q = ($("schedFind") && $("schedFind").value || "").trim().toLowerCase();
     const find = el("div", { class: "field", style: "margin-bottom:10px" }, el("input", { type: "search", id: "schedFind", placeholder: "Find someone", "aria-label": "Find someone on the schedule", value: q, autocomplete: "off" }));
-    const out = [wkbar, daybar, find];
+    const out = [wkbar, daybar];
+    const missing = dates.filter(k => !days[k]);
+    if (missing.length && missing.length < 7) {
+      const names = missing.map(k => FULLDAY[parseDate(k).getDay()]).join(", ");
+      out.push(isMgr()
+        ? el("div", { class: "note warn", style: "margin:0 0 10px" }, names + (missing.length === 1 ? " isn't" : " aren't") + " on this week's schedule yet. ", el("label", { for: "schedFile", class: "linkbtn", style: "cursor:pointer" }, "Upload a PDF with " + (missing.length === 1 ? "it" : "them") + " ›"), " It's added to this week without changing the other days.")
+        : el("p", { class: "hint", style: "margin:0 0 10px" }, names + (missing.length === 1 ? " isn't" : " aren't") + " posted yet."));
+    }
+    out.push(find);
     // shift change requests: ones waiting on me, and mine
     const toAnswer = S.changes.filter(c => c.withId === S.meId && c.status === "confirming" && isFuture({ date: c.date, start: c.start, end: c.end }));
     const mineCh = S.changes.filter(c => c.requesterId === S.meId && (["confirming", "pending"].includes(c.status) || (c.updatedAt || 0) > Date.now() - 3 * 864e5) && isFuture({ date: c.date, start: c.start, end: c.end }));
@@ -1666,7 +1950,28 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     }
     // your own week, when your app name matches the schedule
     const mine = dates.flatMap(k => ((days[k] && days[k].shifts) || []).filter(x => isMe(x[0])).map(x => [k, x]));
-    if (!q && mine.length) out.push(el("h3", { class: "sec", style: "margin-top:4px" }, "Your week"),
+    const canHours = isMgr() || isLead();
+    if (canHours && !q) out.push(el("div", { class: "seg", style: "margin-bottom:10px" },
+      el("label", null, el("input", { type: "radio", name: "schedMode", value: "days", checked: S.schedMode !== "hours", onchange: () => { S.schedMode = "days"; render(); } }), "By day"),
+      el("label", null, el("input", { type: "radio", name: "schedMode", id: "modeHours", value: "hours", checked: S.schedMode === "hours", onchange: () => { S.schedMode = "hours"; render(); } }), "Hours")));
+    if (canHours && !q && S.schedMode === "hours") {
+      const per = {};
+      dates.forEach((k, i) => ((days[k] && days[k].shifts) || []).forEach(y => { const p = per[y[0]] = per[y[0]] || { h: 0, n: 0, dbl: 0, long: 0, clo: 0, days: {} }; const h = spanH(y[1], y[2]); p.h += h; p.n++; if (h >= 12) p.long++; (p.days[k] = p.days[k] || []).push(y); }));
+      for (const [n, p] of Object.entries(per)) for (const k of Object.keys(p.days)) {
+        if (p.days[k].length > 1) p.dbl++;
+        const nx = p.days[plusDays(k, 1)]; if (nx && p.days[k].some(y => y[2] >= "21:00") && nx.some(y => y[1] <= "10:00")) p.clo++;
+      }
+      const rows = Object.entries(per).sort((a, b) => b[1].h - a[1].h || a[0].localeCompare(b[0]));
+      const over = rows.filter(([, p]) => p.h > 40).length;
+      out.push(el("h3", { class: "sec", style: "margin-top:4px" }, rows.length + " people · " + r1(rows.reduce((a, [, p]) => a + p.h, 0)) + " h scheduled" + (over ? " · " + over + " over 40" : "")),
+        el("div", { class: "slist" }, rows.map(([n, p]) => el("button", { type: "button", class: "hrow", onclick: () => { S.schedMode = "days"; const f = $("schedFind"); if (f) f.value = n; render(); } },
+          el("span", { class: "nm" }, n), el("span", { class: "h" }, r1(p.h) + " h"),
+          el("span", { class: "f" }, el("span", { class: "badge b-gone" }, p.n + " shift" + (p.n > 1 ? "s" : "")), p.h > 40 ? el("span", { class: "badge b-bad" }, "Over 40") : null,
+            p.long ? el("span", { class: "badge b-wait" }, p.long + " long (12 h+)") : null, p.dbl ? el("span", { class: "badge b-wait" }, p.dbl + " double" + (p.dbl > 1 ? "s" : "")) : null, p.clo ? el("span", { class: "badge b-wait" }, p.clo + " clopen" + (p.clo > 1 ? "s" : "")) : null)))),
+        el("p", { class: "hint" }, "Hours are start to end as scheduled, without breaks. Tap someone to see their week."));
+    }
+    if (!q && mine.length && !(canHours && S.schedMode === "hours")) out.push(el("h3", { class: "sec", style: "margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:8px" }, "Your week · " + r1(mine.reduce((a, [, y]) => a + spanH(y[1], y[2]), 0)) + " h",
+      el("button", { class: "linkbtn", type: "button", id: "calBtn", style: "text-transform:none;letter-spacing:0", onclick: calendarSheet }, "Add to calendar")),
       el("div", { class: "slist" }, mine.map(([k, x]) => shiftRow(dayShort(k), niceRole(x[3]), x, k, { you: false }))));
     else if (!q && !onSchedule(me())) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, isMgr()
       ? "Your account isn't linked to a name on the schedule yet. Set \"Name on schedule\" on your profile in Manage → Staff."
@@ -1676,7 +1981,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       if (unl) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, unl + (unl === 1 ? " name" : " names") + " on the schedule " + (unl === 1 ? "has" : "have") + " no app account. Tap a name to add them, or ",
         el("button", { class: "linkbtn", type: "button", onclick: () => { setView("manage"); setMView("settings"); } }, "add or link them in Settings ›")));
     }
-    if (q) {
+    if (canHours && !q && S.schedMode === "hours") { /* hours list above replaces the day list */ }
+    else if (q) {
       const hits = {};
       for (const k of dates) for (const x of ((days[k] && days[k].shifts) || [])) if (x[0].toLowerCase().includes(q)) (hits[x[0]] = hits[x[0]] || []).push([k, x]);
       const names = Object.keys(hits).sort();
@@ -1999,7 +2305,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     }
     for (const v of S.vols.filter(v => v.reqId === r.id)) if (v.staffId !== staffId) await notify(v.staffId, "closed", r, "The " + shiftLabel(r) + " shift no longer needs to be covered.");
     await audit("approved", r, me().name + " approved " + nameOf(staffId) + (isExtra(cur) ? " for the extra shift" : " covering for " + nameOf(cur.requesterId)) + (eligible(S.staff[staffId], r.position) ? "" : " (cross-training)"));
-    toast("Approved. " + nameOf(staffId) + " has the shift.");
+    const sched = await coverOnSchedule(cur, staffId);
+    toast("Approved. " + nameOf(staffId) + " has the shift." + sched);
   }
   async function deny(r) {
     const cur = await freshReq(r.id);
@@ -2137,14 +2444,15 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
             b.onclick = busy(b, () => approve(r, v.staffId));
             return el("li", { class: v.ns ? "risk" : "" }, el("span", { class: "n" }, i + 1),
               el("span", { class: "vn" }, nameOf(v.staffId), ok ? null : el("span", { class: "badge b-open" }, "Cross-train")),
-              b, relLine(v.staffId, "Offered " + fmtDur(r.createdAt ? v.ts - r.createdAt : null) + " after posting · "),
+              b, relLine(v.staffId, "Offered " + fmtDur(r.createdAt ? v.ts - r.createdAt : null) + " after posting · "), checkLines(v.staffId, r),
               detToggle(key), openDet.has(key) ? personDetails(v.staffId, r) : null);
           })));
         } else body.push(el("div", { class: "line" }, "No one has offered yet."));
+        if (S.scheds.some(w => w.id === mondayOf(r.date))) body.push(suggestBlock(r));
       } else if (r.status === "review") {
         const key = r.id + "|" + r.arrangedWith;
         body.push(el("div", { class: "line" }, "Arranged with ", el("b", null, nameOf(r.arrangedWith)), ", who confirmed."));
-        body.push(el("div", { class: "line" }, relLine(r.arrangedWith)), detToggle(key), openDet.has(key) ? personDetails(r.arrangedWith, r) : null);
+        body.push(el("div", { class: "line" }, relLine(r.arrangedWith)), checkLines(r.arrangedWith, r), detToggle(key), openDet.has(key) ? personDetails(r.arrangedWith, r) : null);
         const b = el("button", { class: "btn ok", type: "button" }, "Approve " + nameOf(r.arrangedWith)); b.onclick = busy(b, () => approve(r, r.arrangedWith));
         actions.push(b);
       } else {
@@ -2345,6 +2653,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
             posChips(s),
             s.pinTemp && !S.test ? el("span", { class: "badge b-open" }, "Code not set") : null,
             s.active !== false && S.scheds.length && !onSchedule(s) ? el("span", { class: "badge b-gone" }, "Not linked") : null,
+            s.active !== false && leavers().some(x => x.id === s.id) ? el("span", { class: "badge b-wait" }, "Not on recent schedules") : null,
             rec.noShows ? el("span", { class: "badge b-bad" }, rec.noShows + " no-show" + (rec.noShows > 1 ? "s" : "")) : null,
             s.active === false ? el("span", { class: "badge b-gone" }, "Inactive") : null)),
         el("span", { class: "hint" }, "›"));
@@ -2590,7 +2899,16 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       "Shifts worked for others": x.workN, "Hours worked for others": Math.round(x.workH * 10) / 10, "Net hours": Math.round((x.workH - x.gaveH) * 10) / 10 }))
       .sort((a, b) => b["Net hours"] - a["Net hours"] || a.Name.localeCompare(b.Name));
     const check = lines.filter(l => l.Status.startsWith("No-show") || l.Status === "Not confirmed yet");
-    return { p, lines, people, check, noShows, unchecked, hours: Math.round(hours * 10) / 10 };
+    // scheduled hours from the uploaded schedules (approved covers and swaps are already on them)
+    const sched = [], weeks = [];
+    for (let wk = mondayOf(p.start); wk <= p.end; wk = plusDays(wk, 7)) {
+      const w = S.scheds.find(x => x.id === wk); weeks.push([wk, !!w]); if (!w) continue;
+      const per2 = {};
+      for (let i = 0; i < 7; i++) { const k = plusDays(wk, i); if (k < p.start || k > p.end) continue; for (const y of ((w.days[k] && w.days[k].shifts) || [])) { const x = per2[y[0]] = per2[y[0]] || { h: 0, n: 0 }; x.h += spanH(y[1], y[2]); x.n++; } }
+      for (const [n, x] of Object.entries(per2)) sched.push({ "Name": n, "Week of": wk, "Shifts": x.n, "Scheduled hours": r1(x.h), "Over 40": x.h > 40 ? "Yes" : "" });
+    }
+    sched.sort((a, b) => a.Name.localeCompare(b.Name) || a["Week of"].localeCompare(b["Week of"]));
+    return { p, lines, people, check, noShows, unchecked, hours: Math.round(hours * 10) / 10, sched, weeks };
   }
   const payFile = (d) => "DC-SHIFTZ-payroll-swaps_" + d.p.start + "_to_" + d.p.end + (S.test ? "_TEST" : "") + ".xlsx";
   function payWorkbook(d) {
@@ -2600,6 +2918,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       { "Item": "Hours worked by someone other than the scheduled person", "Value": d.hours },
       { "Item": "No-shows on covered shifts", "Value": d.noShows },
       { "Item": "Covered shifts not yet confirmed as worked", "Value": d.unchecked },
+      { "Item": "Weeks with an uploaded schedule", "Value": d.weeks.filter(x => x[1]).length + " of " + d.weeks.length + (d.weeks.some(x => !x[1]) ? " (missing: " + d.weeks.filter(x => !x[1]).map(x => x[0]).join(", ") + ")" : "") },
+      { "Item": "People over 40 scheduled hours in a week", "Value": [...new Set(d.sched.filter(x => x["Over 40"]).map(x => x.Name))].join(", ") || "None" },
       { "Item": "Made by", "Value": (me() ? me().name : "") + ", " + stamp(Date.now()) },
       { "Item": "Note", "Value": "Only shifts swapped through DC SH!FTZ appear here. Check the regular schedule for everything else." }
     ];
@@ -2607,7 +2927,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       { name: "Summary", rows: summary, none: "" },
       { name: "Swaps", rows: d.lines, none: "No approved swaps in this pay period" },
       { name: "By person", rows: d.people, none: "No approved swaps in this pay period" },
-      { name: "Check these", rows: d.check, none: "Nothing to check: every covered shift was confirmed as worked" }
+      { name: "Check these", rows: d.check, none: "Nothing to check: every covered shift was confirmed as worked" },
+      { name: "Scheduled hours", rows: d.sched, none: "No schedule uploaded for this pay period" }
     ], "DC SH!FTZ payroll swaps, " + periodLabel(d.p));
   }
   function renderPayroll() {
@@ -2644,6 +2965,16 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     toast("Report downloaded. Attach it to the email before sending.");
     location.href = "mailto:" + to.map(encodeURIComponent).join(",") + "?subject=" + encodeURIComponent("DC SH!FTZ payroll swaps: " + periodLabel(d.p) + (S.test ? " (TEST)" : "")) + "&body=" + encodeURIComponent(body);
   }));
+  $("tzForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const tz = $("tzSel").value;
+    try {
+      const ref = D("settings", "main");
+      if (S.settingsExists) await ref.update({ tz }); else { await ref.set({ coverMap: S.settings.coverMap || {}, tz }); S.settingsExists = true; }
+      await audit("settings_updated", null, me().name + " set the store time zone to " + STORE_TZS[tz]);
+      toast("Time zone saved.");
+    } catch (x) { toast("Couldn't save. Try again."); }
+  });
   $("payForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const anchor = $("payAnchor").value, days = Number($("payLen").value);
@@ -2671,7 +3002,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     }).catch(() => toast("Couldn't save that change. Try again."));
   }
   function renderCoverMap() {
-    $("schedLinkCard").hidden = !isMgr(); if (isMgr()) renderSchedLinks();
+    $("schedLinkCard").hidden = !isMgr(); if (isMgr()) { renderSchedLinks(); renderLeavers(); renderPosSug(); }
     const map = S.settings.coverMap || {};
     $("coverMap").replaceChildren(...POS.map(target => el("div", { class: "cover-block" },
       el("span", { class: "t" }, target + " shifts can be covered by"),
@@ -2767,9 +3098,9 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     ["Are you on tomorrow?", "Yep, morning", "Cool, see you then"], ["Did you see the new schedule?", "Not yet, anything big?", "Just more Friday closes lol"]];
   function buildTestData() {
     const R = rng(20261105), pick = (a) => a[Math.floor(R() * a.length)], chance = (p) => R() < p;
-    const DAY = 864e5, now = Date.now(), t0 = new Date(); t0.setHours(0, 0, 0, 0);
-    const dayOff = (off) => { const d = new Date(t0); d.setDate(d.getDate() + off); return dstr(d); };
-    const at = (ds, hm) => { const d = parseDate(ds); const [h, m] = hm.split(":").map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
+    const DAY = 864e5, now = Date.now(), t0 = new Date(storeEpoch(todayStr(), "00:00")); // store midnight today
+    const dayOff = (off) => addDays(off);
+    const at = (ds, hm) => storeEpoch(ds, hm);
     const out = []; const put = (c, id, data) => out.push(["t_" + c + "/" + id, data]);
     const coverMap = { Budtender: ["Online"], Online: ["Budtender"], Reception: ["Online"], Inventory: [] };
     const ppl = PEOPLE.map((line, i) => {

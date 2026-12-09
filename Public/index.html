@@ -474,7 +474,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.8.0</span>
+      <span class="ver">v2.8.1</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -528,10 +528,11 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       <div class="view-head"><h2 id="reqTitle">Request cover</h2></div>
       <form class="panel" id="reqForm" novalidate>
         <div class="field" id="kindBox" hidden>
-          <span class="flabel">What are you posting?</span>
+          <span class="flabel">What do you want to do?</span>
           <div class="seg">
-            <label><input type="radio" name="rKind" id="rKindCover" value="cover" checked>My shift<small>I need cover</small></label>
-            <label><input type="radio" name="rKind" id="rKindExtra" value="extra">Open shift<small>extra hours</small></label>
+            <label><input type="radio" name="rKind" id="rKindCover" value="cover" checked>Need cover<small>give it away</small></label>
+            <label><input type="radio" name="rKind" id="rKindTrade" value="trade">Trade it<small>for another shift</small></label>
+            <label id="rKindExtraLbl"><input type="radio" name="rKind" id="rKindExtra" value="extra">Open shift<small>extra hours</small></label>
           </div>
         </div>
         <div class="field" id="myShiftsBox" hidden></div>
@@ -558,6 +559,12 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         </div>
         </div>
         <div id="reqRest">
+        <div id="tradeFields" hidden>
+          <span class="flabel">Days you'd take instead</span>
+          <div class="chips2" id="rTrDays"></div>
+          <span class="hint" style="display:block;margin:-4px 0 10px">Leave them all off for any day that week.</span>
+          <div class="field"><label for="rTrTime">Time of day</label><select id="rTrTime"><option value="">Any time</option><option value="open">Opening</option><option value="mid">Mid</option><option value="close">Closing</option></select></div>
+        </div>
         <div class="field">
           <label for="rNote" id="rNoteLbl">Note for management (optional)</label>
           <textarea id="rNote" rows="2" maxlength="200" placeholder="Only managers see this."></textarea>
@@ -1419,7 +1426,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   }
   function renderTrades(list) {
     $("openMeta").textContent = list.length ? list.length + " trade" + (list.length === 1 ? "" : "s") : "";
-    const post = el("button", { class: "btn primary block", type: "button", id: "postTrade", onclick: postTradeSheet }, "Post a trade");
+    const post = el("button", { class: "btn primary block", type: "button", id: "postTrade", onclick: () => { setView("request"); $("rKindTrade").checked = true; syncKind(); renderMyShiftPick(); } }, "Post a trade");
     const cards = list.map(t => {
       const own = t.posterId === S.meId, pending = S.changes.filter(c => c.tradeId === t.id && ["confirming", "pending"].includes(c.status));
       const body = [el("div", { class: "line" }, "Wants " + wantText(t) + " in return"), t.note ? el("div", { class: "memo" }, t.note) : null];
@@ -1716,8 +1723,9 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     fillReqFrom(r, role);
     toast("Filled in from your " + dayShort(r.date) + " shift. Check it and send.");
   }
-  function fillReqFrom(r, role) {
-    $("rKindCover").checked = true; $("rArranged").checked = false; $("arrangedBox").hidden = true;
+  function fillReqFrom(r, role, keepMode) {
+    if (!keepMode || postingExtra()) $("rKindCover").checked = true;
+    $("rArranged").checked = false; $("arrangedBox").hidden = true;
     $("rDate").value = r.date;
     const type = Object.keys(PRESET).find(k => PRESET[k].start === r.start && PRESET[k].end === r.end) || "custom";
     $({ morning: "rTypeM", close: "rTypeC", custom: "rTypeX" }[type]).checked = true;
@@ -1737,6 +1745,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     return { date: $("rDate").value, start: type === "custom" ? $("rStart").value : PRESET[type].start, end: type === "custom" ? $("rEnd").value : PRESET[type].end };
   }
   // Cover is only for your own shifts on the posted schedule: pick one (date, hours and position fill in and stay locked).
+  const myTradeFor = (k, y) => S.trades.find(t => t.status === "open" && t.posterId === S.meId && t.date === k && t.start === y[1] && t.end === y[2]) || null;
   const pickedShift = () => { const cur = formShift(); return myUpcomingShifts().find(([k, y]) => cur.date === k && cur.start === y[1] && cur.end === y[2]) || null; };
   function renderMyShiftPick() {
     const box = $("myShiftsBox");
@@ -1744,23 +1753,25 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     if (postingExtra()) { box.hidden = true; $("manualFields").hidden = false; $("reqRest").hidden = false; $("reqBtn").disabled = false; return; }
     box.hidden = false; $("manualFields").hidden = true;
     const stop = (title, text) => { $("reqRest").hidden = true; box.replaceChildren(el("div", { class: "empty", style: "margin:0" }, el("strong", null, title), text)); };
-    if (!S.scheds.length) return stop("No schedule posted yet", "Cover can only be requested for a shift on the posted schedule. " + (isMgr() ? "Upload this week's schedule on the Schedule tab." : "A manager needs to upload it first."));
-    if (!onSchedule(me())) return stop("Your account isn't linked to the schedule", isMgr() ? "Set Name on schedule on your profile in Manage → Staff, then your shifts show here." : "Ask a manager to link your account to your name on the schedule. Then your shifts show here and you can request cover.");
+    const tr = postingTrade(), what = tr ? "trade" : "request cover";
+    if (!S.scheds.length) return stop("No schedule posted yet", (tr ? "Only shifts on the posted schedule can be traded. " : "Cover can only be requested for a shift on the posted schedule. ") + (isMgr() ? "Upload this week's schedule on the Schedule tab." : "A manager needs to upload it first."));
+    if (!onSchedule(me())) return stop("Your account isn't linked to the schedule", isMgr() ? "Set Name on schedule on your profile in Manage → Staff, then your shifts show here." : "Ask a manager to link your account to your name on the schedule. Then your shifts show here and you can " + what + ".");
     const list = myUpcomingShifts();
-    if (!list.length) return stop("No upcoming shifts", "You don't have an upcoming shift on the posted schedule, so there's nothing to request cover for.");
+    if (!list.length) return stop("No upcoming shifts", "You don't have an upcoming shift on the posted schedule, so there's nothing to " + (tr ? "trade" : "request cover for") + ".");
     $("reqRest").hidden = false;
     const cur = pickedShift();
     $("reqBtn").disabled = !cur;
-    box.replaceChildren(el("span", { class: "flabel" }, "Which shift do you need covered?"),
+    box.replaceChildren(el("span", { class: "flabel" }, tr ? "Which shift do you want to trade?" : "Which shift do you need covered?"),
       el("div", { class: "pickl" }, list.map(([k, y]) => {
-        const r = { date: k, start: y[1], end: y[2] }, asked = myRequestFor(r), on = !!cur && cur[0] === k && cur[1][1] === y[1] && cur[1][2] === y[2];
-        return el("button", { type: "button", "aria-pressed": String(on), disabled: !!asked, onclick: () => fillReqFrom(r, y[3]) },
-          el("b", null, dayShort(k)), el("span", { class: "tm" }, t12(y[1]) + "–" + t12(y[2])), el("small", null, (niceRole(y[3]) || "Shift") + (asked ? " · cover already requested" : "")));
+        const r = { date: k, start: y[1], end: y[2] }, asked = myRequestFor(r), traded = myTradeFor(k, y), on = !!cur && cur[0] === k && cur[1][1] === y[1] && cur[1][2] === y[2];
+        const why = asked ? " · cover already requested" : traded ? " · already posted for a trade" : "";
+        return el("button", { type: "button", "aria-pressed": String(on), disabled: !!(asked || traded), onclick: () => fillReqFrom(r, y[3], true) },
+          el("b", null, dayShort(k)), el("span", { class: "tm" }, t12(y[1]) + "–" + t12(y[2])), el("small", null, (niceRole(y[3]) || "Shift") + why));
       })),
-      el("span", { class: "hint" }, cur ? "Requesting cover for " + dayShort(cur[0]) + ", " + t12(cur[1][1]) + "–" + t12(cur[1][2]) + "." : "Pick one of your shifts from the posted schedule."));
+      el("span", { class: "hint" }, cur ? (tr ? "Trading " : "Requesting cover for ") + dayShort(cur[0]) + ", " + t12(cur[1][1]) + "–" + t12(cur[1][2]) + "." : "Pick one of your shifts from the posted schedule."));
   }
   ["rDate", "rStart", "rEnd", "rTypeM", "rTypeC", "rTypeX"].forEach(id => $(id).addEventListener("change", () => renderMyShiftPick()));
-  ["rKindCover", "rKindExtra"].forEach(id => $(id).addEventListener("change", () => renderMyShiftPick()));
+  ["rKindCover", "rKindTrade", "rKindExtra"].forEach(id => $(id).addEventListener("change", () => renderMyShiftPick()));
   // ----- shift menu (tap a name on the schedule)
   const sameShift = (x, name, start, end) => x[0] === name && x[1] === start && x[2] === end;
   const openChangesFor = (date, x) => S.changes.filter(c => ["confirming", "pending"].includes(c.status) &&
@@ -2499,15 +2510,20 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   ["hAsk", "hCov"].forEach(id => $(id).addEventListener("change", render));
   function syncType() { $("customTimes").hidden = !$("rTypeX").checked; }
   const postingExtra = () => isMgr() && $("rKindExtra").checked;
+  const postingTrade = () => $("rKindTrade").checked;
+  const trDays = new Set();
   function syncKind() {
-    const x = postingExtra();
-    $("reqTitle").textContent = x ? "Post an open shift" : "Request cover";
-    $("arrangedChk").hidden = x; if (x) { $("rArranged").checked = false; $("arrangedBox").hidden = true; }
-    $("rNoteLbl").textContent = x ? "Note for staff (optional)" : "Note for management (optional)";
-    $("rNote").placeholder = x ? "Shown with the shift, e.g. \"Holiday rush\"." : "Only managers see this.";
-    $("reqBtn").textContent = x ? "Post open shift" : "Send request";
+    const x = postingExtra(), tr = postingTrade();
+    $("rKindExtraLbl").hidden = !isMgr(); if (!isMgr() && $("rKindExtra").checked) $("rKindCover").checked = true;
+    $("reqTitle").textContent = x ? "Post an open shift" : tr ? "Trade a shift" : "Request cover";
+    $("arrangedChk").hidden = x || tr; if (x || tr) { $("rArranged").checked = false; $("arrangedBox").hidden = true; }
+    $("tradeFields").hidden = !tr;
+    $("rNoteLbl").textContent = x ? "Note for staff (optional)" : tr ? "Note for coworkers (optional)" : "Note for management (optional)";
+    $("rNote").placeholder = x ? "Shown with the shift, e.g. \"Holiday rush\"." : tr ? "Shown with your trade, e.g. \"Need Friday off\"." : "Only managers see this.";
+    $("reqBtn").textContent = x ? "Post open shift" : tr ? "Post trade" : "Send request";
+    $("rTrDays").replaceChildren(...[1, 2, 3, 4, 5, 6, 0].map(d => el("button", { type: "button", "aria-pressed": String(trDays.has(d)), onclick: (e) => { trDays.has(d) ? trDays.delete(d) : trDays.add(d); e.currentTarget.setAttribute("aria-pressed", String(trDays.has(d))); } }, FULLDAY[d].slice(0, 3))));
   }
-  ["rKindCover", "rKindExtra"].forEach(id => $(id).addEventListener("change", syncKind));
+  ["rKindCover", "rKindTrade", "rKindExtra"].forEach(id => $(id).addEventListener("change", syncKind));
   ["rTypeM", "rTypeC", "rTypeX"].forEach(id => $(id).addEventListener("change", syncType));
   $("rArranged").addEventListener("change", () => { $("arrangedBox").hidden = !$("rArranged").checked; fillWith(); });
   $("rPos").addEventListener("change", fillWith);
@@ -2526,7 +2542,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const t = todayStr(); $("rDate").min = t; if (!$("rDate").value || $("rDate").value < t) $("rDate").value = t;
     const ps = qualified(m).length ? qualified(m) : POS;
     fillSelect($("rPos"), ps.map(p => [p, p]), true);
-    $("kindBox").hidden = !isMgr(); if (!isMgr()) $("rKindCover").checked = true;
+    $("kindBox").hidden = false;
     fillWith(); syncType(); syncKind(); $("reqErr").textContent = "";
     renderMyShiftPick();
   }
@@ -2539,6 +2555,19 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const position = $("rPos").value, note = $("rNote").value.trim();
     const extra = postingExtra(), arranged = !extra && $("rArranged").checked, withId = $("rWith").value;
     if (!extra && !pickedShift()) return (err.textContent = "Pick one of your shifts on the schedule.");
+    if (postingTrade()) {
+      const [k, y] = pickedShift();
+      if (myTradeFor(k, y)) return (err.textContent = "You already posted this shift for a trade.");
+      const btn = $("reqBtn"); btn.disabled = true;
+      try {
+        await C("trades").add({ posterId: S.meId, date: k, name: y[0], start: y[1], end: y[2], role: y[3] || "", wantDays: [...trDays].sort(), wantTime: $("rTrTime").value, note, status: "open", createdAt: Date.now(), updatedAt: Date.now() });
+        await audit("trade_posted", { date: k, start: y[1], end: y[2] }, me().name + " posted their " + shiftWords(k, y) + " shift for a trade");
+        trDays.clear(); $("rTrTime").value = ""; $("rNote").value = ""; $("rKindCover").checked = true;
+        toast("Trade posted. Coworkers with a matching shift that week can offer."); S.openMode = "trade"; setView("open");
+      } catch (x) { err.textContent = (x && x.userMsg) || "Couldn't post the trade. Try again."; }
+      finally { btn.disabled = false; }
+      return;
+    }
     if (!date) return (err.textContent = extra ? "Pick the date of the shift." : "Pick the date you need covered.");
     if (!start || !end) return (err.textContent = "Set a start and end time.");
     if (start === end) return (err.textContent = "Start and end can't be the same time.");

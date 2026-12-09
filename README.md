@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.8.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.8.1: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).
@@ -152,6 +152,7 @@ Opening test mode for the first time, or tapping **Reset** on the test bar, asks
 - **Smarter alerts:** open-shift alerts only go to people who could take the shift: trained for the position, free at that time on the posted schedule, not on time off, and not marked unavailable that day. Managers aren't included (they hear about offers).
 - **Call-off:** on your own shift starting within 18 hours, **I can't make it** asks for a reason, posts the shift as a call-off, alerts the free and trained people right away, and tells managers (with how many were alerted).
 - **Open → By day:** the next two weeks day by day, every open shift on a day with checkboxes to **offer on several at once**, and who's working that day.
+- **Request → Trade it:** the Request screen offers **Need cover** or **Trade it** (managers also get **Open shift**). Trade it uses the same list of your scheduled shifts, then the days and time of day you'd take instead and an optional note, and posts it to Open → Trades. A shift with a cover request or an open trade can't be posted again.
 - **Open → Trades:** post one of your shifts and say what you'd take instead (days and time of day). Coworkers with a matching shift that week tap **Offer my …**; you accept on the Schedule tab and a manager approves, then the schedule updates and the trade closes.
 - **Shift history:** each shift's menu shows its History: the posted original, covers, swaps, hour changes and manager edits.
 - **Undo:** managers can undo an approved cover (Approvals → Approved, or the shift's History), an approved swap or hour change, and their own schedule edits. The schedule goes back exactly as it was and the people affected get an alert. If the shift changed again since, the later change has to be undone first.

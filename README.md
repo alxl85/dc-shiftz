@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.5.1: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.6.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).
@@ -134,8 +134,12 @@ Managers open **Schedule** → **Upload schedule PDF** and pick the weekly "All 
 ### Flags, filters and the week report (v2.5)
 
 - **Flags:** the upload preview lists shifts that look wrong: starts before 6:00a or after 8:00p (with a likely am/pm fix), under 3 hours, over 13.5 hours, overlapping shifts, scheduled during time off, and all 7 days. Managers and leads see a "Check" tag on those shifts. Where the fix is clear, the manager's shift menu has a one-tap **Fix**.
-- **Filters:** job, time of day (Opening, Mid, Closing), and for managers and leads: Flagged, Changed in the app, Not in the app and In the app. They work on the day list and on search.
+- **Filters:** position (the app's Budtender, Inventory, Reception and Online, plus Shift leads and Managers; schedule job titles are mapped: Fulfillment → Online, Receptionist → Reception, Inventory specialist / Inventory manager / Merch → Inventory), time of day (Opening, Mid, Closing), and for managers and leads: Flagged, Changed in the app, Not in the app and In the app. They work on the day list and on search.
 - **Week report** (managers and leads; Schedule → Week report): total hours versus last week, people and average hours, overtime hours and who's over 40, close to 40, full-time (30 h+) versus part-time, PTO and unpaid days off, 6+ days in a row, clopens and under 10 h rest, 12 h+ shifts, flags, coverage (requests, approvals, call-offs, no-shows, extra shifts, swaps), hours by job, and a per-employee Mon–Sun hours grid you can filter and sort. **Download week (Excel)** has Summary, By employee, Hours by job, Flags, Shifts and Time off sheets.
+
+### Test mode from the real schedule (v2.6)
+
+Opening test mode for the first time, or tapping **Reset** on the test bar, asks what to build from: **the current schedule and employees** (the posted weeks, every active account, and everyone on the latest schedule without one; you're the first test person) or **the sample team** (38 made-up people). Either way, months of practice requests, offers, approvals, no-shows and chat are generated. With the real schedule, practice cover requests in posted weeks are for people's actual shifts, and approved ones show on the test schedule. Nothing in test mode touches live data.
 
 ## Phone notifications
 

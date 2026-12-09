@@ -139,6 +139,7 @@ button.srow2:first-child{border-top:0}
 .menu{display:grid;gap:8px}
 a.btn{text-decoration:none;color:var(--ink)}
 a.btn.ok{color:#fff}
+.menu>.btn.ok small{color:inherit;opacity:.9}
 .menu>.btn small{text-decoration:none}
 .menu>.btn{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:46px}
 .menu>.btn small{font-weight:400;color:var(--muted);font-size:12px;margin-left:8px;text-align:right}
@@ -455,7 +456,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.5.1</span>
+      <span class="ver">v2.6.0</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -1401,6 +1402,9 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     return [...new Set(recent.flatMap(w => Object.values(w.days || {}).flatMap(d => (d.shifts || []).map(x => x[0]))))].filter(n => !have.has(n.toLowerCase())).sort((a, b) => a.localeCompare(b));
   }
   const posOfJob = (job) => { const r = String(job || "").toUpperCase(); return /BUD/.test(r) ? "Budtender" : /RECEP/.test(r) ? "Reception" : /INV/.test(r) ? "Inventory" : /FULFILL|ONLINE/.test(r) ? "Online" : "Budtender"; };
+  // filter groups use the app's positions and roles, not the scheduling system's job titles
+  const GROUPS = ["Budtender", "Inventory", "Reception", "Online", "Shift leads", "Managers"];
+  const groupOfJob = (job) => { const r = String(job || "").toUpperCase(); return /MANAGE|^ASM$|^GM$|^SM$/.test(r) ? "Managers" : /LEAD/.test(r) ? "Shift leads" : /RECEP/.test(r) ? "Reception" : /FULFILL|ONLINE/.test(r) ? "Online" : /INV|MERCH|STOCK/.test(r) ? "Inventory" : "Budtender"; };
   const posOfJobStrict = (job) => { const r = String(job || "").toUpperCase(); return /BUD/.test(r) ? "Budtender" : /RECEP/.test(r) ? "Reception" : /INV/.test(r) ? "Inventory" : /FULFILL|ONLINE/.test(r) ? "Online" : null; };
   const recentNames = () => new Set(S.scheds.slice(-2).flatMap(w => Object.values(w.days || {}).flatMap(d => (d.shifts || []).map(x => x[0].toLowerCase()))));
   // linked accounts missing from the last two uploaded weeks (needs two weeks to say so)
@@ -2009,8 +2013,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     dates.forEach((k, i) => {
       for (const y of ((days[k] && days[k].shifts) || [])) {
         const p = per[y[0]] = per[y[0]] || { h: 0, n: 0, hd: Array(7).fill(0), off: Array(7).fill(""), jobs: {}, long: 0, dbl: 0, clo: 0, rest: 0, list: [] };
-        const h = spanH(y[1], y[2]); p.h += h; p.n++; p.hd[i] += h; p.jobs[niceRole(y[3])] = (p.jobs[niceRole(y[3])] || 0) + h; if (h >= 12) p.long++; p.list.push([k, y]); total += h;
-        const j = jobs[niceRole(y[3]) || "Other"] = jobs[niceRole(y[3]) || "Other"] || { h: 0, ppl: new Set() }; j.h += h; j.ppl.add(y[0]);
+        const h = spanH(y[1], y[2]); p.h += h; p.n++; p.hd[i] += h; p.jobs[groupOfJob(y[3])] = (p.jobs[groupOfJob(y[3])] || 0) + h; if (h >= 12) p.long++; p.list.push([k, y]); total += h;
+        const j = jobs[groupOfJob(y[3])] = jobs[groupOfJob(y[3])] || { h: 0, ppl: new Set() }; j.h += h; j.ppl.add(y[0]);
       }
       for (const o of ((days[k] && days[k].off) || [])) { /PTO/i.test(o[1] || "") ? offN.PTO++ : offN.other++; const p = per[o[0]]; if (p) p.off[i] = /PTO/i.test(o[1] || "") ? "PTO" : "Off"; }
     });
@@ -2054,7 +2058,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       .filter(([n, p]) => !S.sf?.job || p.job === S.sf.job);
     const dl = el("button", { class: "btn block", type: "button", id: "wkDl" }, "Download week (Excel)");
     dl.onclick = busy(dl, async () => { saveFile("DC-SHIFTZ-week_" + wk + (S.test ? "_TEST" : "") + ".xlsx", weekWorkbook(wk, days, dates, st), XLSX_TYPE); await audit("report_downloaded", null, me().name + " downloaded the week report for " + dayShort(wk)); toast("Week report downloaded."); });
-    const jobsSel = el("select", { "aria-label": "Job", style: "border:1px solid var(--line);background:var(--field);border-radius:8px;padding:8px;min-height:40px;width:100%" }, el("option", { value: "" }, "All jobs"), Object.keys(st.jobs).sort().map(j => el("option", { value: j }, j)));
+    const jobsSel = el("select", { "aria-label": "Job", style: "border:1px solid var(--line);background:var(--field);border-radius:8px;padding:8px;min-height:40px;width:100%" }, el("option", { value: "" }, "All positions"), GROUPS.filter(g => st.jobs[g]).map(j => el("option", { value: j }, j)));
     jobsSel.value = (S.sf && S.sf.job) || ""; jobsSel.onchange = () => { S.sf = { ...(S.sf || {}), job: jobsSel.value }; render(); };
     return [
       el("div", { class: "tiles" },
@@ -2070,8 +2074,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         tile(st.flags.length, "schedule flags to check", st.flags.length)),
       el("h3", { class: "sec" }, "Coverage this week"),
       el("div", { class: "kv2" }, ...[["Cover requests", st.cover.asked], ["Approved covers", st.cover.approved], ["Call-offs (under 2 h)", st.cover.calloffs], ["No-shows", st.cover.noshows], ["Extra shifts filled", st.cover.extras], ["Approved swaps and hour changes", st.cover.changes]].flatMap(([a, b]) => [el("span", null, a), el("span", null, b)])),
-      el("h3", { class: "sec" }, "Hours by job"),
-      el("div", { class: "kv2" }, ...Object.entries(st.jobs).sort((a, b) => b[1].h - a[1].h).flatMap(([j, x]) => [el("span", null, j + " · " + x.ppl.size + " people"), el("span", null, r1(x.h) + " h")])),
+      el("h3", { class: "sec" }, "Hours by position"),
+      el("div", { class: "kv2" }, ...Object.entries(st.jobs).sort((a, b) => GROUPS.indexOf(a[0]) - GROUPS.indexOf(b[0])).flatMap(([j, x]) => [el("span", null, j + " · " + x.ppl.size + " people"), el("span", null, r1(x.h) + " h")])),
       st.flags.length ? el("details", { style: "margin-bottom:12px" }, el("summary", { class: "sec", style: "cursor:pointer" }, "Schedule flags (" + st.flags.length + ")"), el("div", { class: "flagl", style: "margin-top:6px" }, st.flags.map(f => el("div", null, flagLine(f))))) : null,
       el("h3", { class: "sec" }, "By employee"),
       el("div", { class: "sfbar" }, jobsSel,
@@ -2090,11 +2094,11 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   function weekWorkbook(wk, days, dates, st) {
     const dn = dates.map(k => DOW[parseDate(k).getDay()] + " " + parseDate(k).getDate());
     const emp = Object.entries(st.per).sort((a, b) => a[0].localeCompare(b[0])).map(([n, p]) => {
-      const row = { "Name": n, "Main job": p.job };
+      const row = { "Name": n, "Position": p.job };
       dn.forEach((d, i) => row[d] = p.hd[i] ? r1(p.hd[i]) : (p.off[i] || ""));
       return Object.assign(row, { "Total hours": r1(p.h), "Days worked": p.daysOn, "Overtime hours": r1(p.ot), "Days in a row (max)": p.streak, "Clopens": p.clo, "Under 10 h rest": p.rest, "Shifts 12 h+": p.long, "Doubles": p.dbl, "In the app": linkedSet().has(n.toLowerCase()) ? "Yes" : "" });
     });
-    const shifts = dates.flatMap(k => ((days[k] && days[k].shifts) || []).map(y => ({ "Date": k, "Day": DOW[parseDate(k).getDay()], "Name": y[0], "Job": niceRole(y[3]), "Start": t12(y[1]), "End": t12(y[2]), "Hours": r1(spanH(y[1], y[2])), "Changed in app": y[4] ? "Yes" + (y[5] ? " (was " + y[5][0] + " " + t12(y[5][1]) + "–" + t12(y[5][2]) + ")" : " (added)") : "" })));
+    const shifts = dates.flatMap(k => ((days[k] && days[k].shifts) || []).map(y => ({ "Date": k, "Day": DOW[parseDate(k).getDay()], "Name": y[0], "Position": groupOfJob(y[3]), "Job title": niceRole(y[3]), "Start": t12(y[1]), "End": t12(y[2]), "Hours": r1(spanH(y[1], y[2])), "Changed in app": y[4] ? "Yes" + (y[5] ? " (was " + y[5][0] + " " + t12(y[5][1]) + "–" + t12(y[5][2]) + ")" : " (added)") : "" })));
     const off = dates.flatMap(k => ((days[k] && days[k].off) || []).map(o => ({ "Date": k, "Day": DOW[parseDate(k).getDay()], "Name": o[0], "Type": o[1] || "", "Hours": o[2] ? t12(o[2]) + "–" + t12(o[3]) : "All day" })));
     const ppl = Object.keys(st.per).length;
     const summary = [["Week", dayShort(wk) + " – " + dayShort(plusDays(wk, 6))], ["Scheduled hours", st.total], ["Change vs last week", st.prevTotal == null ? "Last week not uploaded" : r1(st.total - st.prevTotal)],
@@ -2106,7 +2110,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     return buildXlsx([
       { name: "Summary", rows: summary, none: "" },
       { name: "By employee", rows: emp, none: "No shifts" },
-      { name: "Hours by job", rows: Object.entries(st.jobs).map(([j, x]) => ({ "Job": j, "People": x.ppl.size, "Hours": r1(x.h) })), none: "No shifts" },
+      { name: "Hours by position", rows: GROUPS.filter(g => st.jobs[g]).map(j => ({ "Position": j, "People": st.jobs[j].ppl.size, "Hours": r1(st.jobs[j].h) })), none: "No shifts" },
       { name: "Flags", rows: st.flags.map(f => ({ "Date": f.date, "Name": f.name, "Shift": f.y ? t12(f.y[1]) + "–" + t12(f.y[2]) : "", "Issue": f.t })), none: "Nothing flagged" },
       { name: "Shifts", rows: shifts, none: "No shifts" },
       { name: "Time off", rows: off, none: "No time off" }
@@ -2179,17 +2183,17 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     }
     // filters (job, time of day, and for managers/leads: flagged, changed, not in the app)
     const sf = S.sf = S.sf || { job: "", time: "", show: "" };
-    const jobs = [...new Set(dates.flatMap(k => ((days[k] && days[k].shifts) || []).map(y => niceRole(y[3]))))].filter(Boolean).sort();
+    const have = new Set(dates.flatMap(k => ((days[k] && days[k].shifts) || []).map(y => groupOfJob(y[3])))), jobs = GROUPS.filter(g => have.has(g));
     const TIMES = { open: ["Opening", x => x[1] < "11:00"], mid: ["Mid", x => x[1] >= "11:00" && x[1] < "14:30"], close: ["Closing", x => x[1] >= "14:30"] };
     const flagSet = new Set(canHours ? flagsFor(days).filter(f => f.y).map(f => f.date + "|" + f.y.join("|")) : []);
-    const pass = (k, x) => (!sf.job || niceRole(x[3]) === sf.job) && (!sf.time || TIMES[sf.time][1](x)) &&
+    const pass = (k, x) => (!sf.job || groupOfJob(x[3]) === sf.job) && (!sf.time || TIMES[sf.time][1](x)) &&
       (!sf.show || (sf.show === "flagged" ? flagSet.has(k + "|" + x.join("|")) : sf.show === "changed" ? !!x[4] : sf.show === "noapp" ? !linkedSet().has(x[0].toLowerCase()) : sf.show === "linked" ? linkedSet().has(x[0].toLowerCase()) : true));
     const showWeek = canHours && !q && S.schedMode === "hours";
     if (!showWeek) {
       const sel = (id, label, val, opts, on) => { const x = el("select", { id, "aria-label": label }, opts.map(([v, l]) => el("option", { value: v }, l))); x.value = val; x.onchange = () => { on(x.value); render(); }; return x; };
       const nFlag = flagSet.size;
       out.push(el("div", { class: "sfbar" },
-        sel("sfJob", "Job", sf.job, [["", "All jobs"], ...jobs.map(j => [j, j])], v => sf.job = v),
+        sel("sfJob", "Position", sf.job, [["", "All positions"], ...jobs.map(j => [j, j])], v => sf.job = v),
         canHours ? sel("sfShow", "Show", sf.show, [["", "Everyone"], ["flagged", "Flagged (" + nFlag + ")"], ["changed", "Changed in the app"], ["noapp", "Not in the app"], ["linked", "In the app"]], v => sf.show = v)
           : sel("sfShow", "Show", sf.show, [["", "Everyone"], ["linked", "In the app"]], v => sf.show = v)),
         el("div", { class: "chips2" }, [["", "All day"], ["open", "Opening"], ["mid", "Mid"], ["close", "Closing"]].map(([v, l]) =>
@@ -3266,11 +3270,11 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const b = $("tbReset");
     if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tap again to reset"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Reset"; }, 3500); return; }
     b.dataset.armed = ""; b.disabled = true; b.textContent = "Resetting…";
-    try { await resetTest(); toast("Test data reset."); } catch (e) { toast("Reset didn't finish. Tap Reset again."); }
+    try { const r = await resetTest(); if (r !== false) toast("Test data rebuilt."); } catch (e) { toast("Reset didn't finish. Tap Reset again."); }
     finally { b.disabled = false; b.textContent = "Reset"; }
   });
   // ---- test data: ~6 months of history, 30 current + 8 former employees ----
-  const SEED_V = 6;
+  const SEED_V = 7;
   function rng(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   async function pool(items, worker, label) {
     let i = 0, done = 0; const N = items.length;
@@ -3314,43 +3318,53 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     "Can someone check the online queue?", "Holiday hours are posted in the back room", "Welcome {n}! Glad to have you"];
   const DM_LINES = [["Hey, can you take my Saturday close? I'll owe you one", "Yeah I can", "Thanks!!"], ["Can we swap Thursday for your Monday?", "Let me check and get back to you", "Works for me, I'll post it"],
     ["Are you on tomorrow?", "Yep, morning", "Cool, see you then"], ["Did you see the new schedule?", "Not yet, anything big?", "Just more Friday closes lol"]];
-  function buildTestData() {
+  // live = { staff:[...], scheds:[...] } copies the current employees and posted schedule into test mode
+  function buildTestData(live) {
     const R = rng(20261105), pick = (a) => a[Math.floor(R() * a.length)], chance = (p) => R() < p;
     const DAY = 864e5, now = Date.now(), t0 = new Date(storeEpoch(todayStr(), "00:00")); // store midnight today
     const dayOff = (off) => addDays(off);
     const at = (ds, hm) => storeEpoch(ds, hm);
     const out = []; const put = (c, id, data) => out.push(["t_" + c + "/" + id, data]);
     const coverMap = { Budtender: ["Online"], Online: ["Budtender"], Reception: ["Online"], Inventory: [] };
-    const ppl = PEOPLE.map((line, i) => {
+    const ppl = live ? livePeople(live, R) : PEOPLE.map((line, i) => {
       const [name, role, main, cross, rate, pickup, rel, fav, hired, left] = line.split("|");
       return { id: "st_" + pad2(i), i, name, role: role === "m" ? "management" : role === "l" ? "lead" : "employee", main, cross: cross ? cross.split(",") : [],
         rate: +rate, pickup: +pickup, rel: +rel, fav: fav === "" ? -1 : +fav, hired: +hired, left: left === "" ? null : +left,
         speed: 0.3 + Math.pow(R(), 2) * 14 }; // typical hours before they offer on a posted shift
     });
+    // the posted schedule (live only): requests inside those weeks come from real shifts
+    const sched = {}; if (live) for (const w of live.scheds) sched[w.id] = JSON.parse(JSON.stringify(w));
+    const schedDay = (ds) => { const w = sched[mondayOf(ds)]; return w && w.days[ds] ? w.days[ds] : null; };
+    const byName = {}; ppl.forEach(p => byName[(p.schedName || p.name).toLowerCase()] = p);
     const onAt = (p, d) => d >= -p.hired && (p.left == null || d <= -p.left);
     const trained = (p, pos) => { const q = [p.main, ...p.cross]; return q.includes(pos) || q.some(x => (coverMap[pos] || []).includes(x)); };
     const weighted = (list) => { const tot = list.reduce((a, p) => a + p.pickup, 0); let x = R() * tot; for (const p of list) { x -= p.pickup; if (x <= 0) return p; } return list[list.length - 1]; };
     const mgrs = ppl.filter(p => p.role === "management");
     const nm = (id) => ppl[+id.slice(3)].name;
-    ppl.forEach(p => put("staff", p.id, { name: p.name, role: p.role, main: p.main, cross: p.cross, positions: [p.main, ...p.cross], pinSalt: "", pinHash: "", pinTemp: false,
+    ppl.forEach(p => put("staff", p.id, { name: p.name, role: p.role, main: p.main, cross: p.cross, positions: [p.main, ...p.cross], ...(p.schedName ? { schedName: p.schedName } : {}), pinSalt: "", pinHash: "", pinTemp: false,
       active: p.left == null, createdAt: now - p.hired * DAY, leftAt: p.left == null ? null : now - p.left * DAY, createdBy: null, test: true, code: String(10000 + p.i) }));
-    put("settings", "main", { coverMap, seedVersion: SEED_V });
+    put("settings", "main", { coverMap, seedVersion: SEED_V, seedSource: live ? "live" : "sample", tz: storeTz() });
     const WF = [1.1, 0.7, 0.6, 0.7, 0.9, 1.5, 1.6];
     let rn = 0; const audits = [], allReqs = [];
     const logA = (ts, action, r, text, actor) => { if (ts >= now - 30 * DAY && ts <= now) audits.push({ action, reqId: r.id, actorId: actor, actorName: nm(actor), accountId: null, ts, date: r.date, start: r.start, end: r.end, position: r.position, text }); };
     for (let d = -180; d <= 21; d++) {
       const ds = dayOff(d), dow = parseDate(ds).getDay();
+      const sd = schedDay(ds);
       for (const p of ppl) {
         if (!onAt(p, d)) continue;
-        if (!chance(p.rate * WF[dow] * (p.fav === dow ? 2.5 : 1) * (d > 0 ? 0.7 : 1))) continue;
-        const ty = R() < 0.45 ? "morning" : R() < 0.82 ? "close" : "custom";
-        const start = ty === "custom" ? pick(["10:00", "11:00", "12:00"]) : PRESET[ty].start;
-        const end = ty === "custom" ? pick(["16:00", "17:00", "18:30"]) : PRESET[ty].end;
-        const position = chance(0.9) || !p.cross.length ? p.main : pick(p.cross);
+        const mineSd = sd ? (sd.shifts || []).filter(y => y[0].toLowerCase() === (p.schedName || p.name).toLowerCase()) : null;
+        if (sd && !mineSd.length) continue; // on a posted day, only people actually scheduled can ask for cover
+        if (!chance(p.rate * WF[dow] * (p.fav === dow ? 2.5 : 1) * (d > 0 ? 0.7 : 1) * (sd ? 2.2 : 1))) continue;
+        const real = mineSd && mineSd.length ? pick(mineSd) : null;
+        const ty = real ? (Object.keys(PRESET).find(k => PRESET[k].start === real[1] && PRESET[k].end === real[2]) || "custom") : R() < 0.45 ? "morning" : R() < 0.82 ? "close" : "custom";
+        const start = real ? real[1] : ty === "custom" ? pick(["10:00", "11:00", "12:00"]) : PRESET[ty].start;
+        const end = real ? real[2] : ty === "custom" ? pick(["16:00", "17:00", "18:30"]) : PRESET[ty].end;
+        const position = real ? (posOfJobStrict(real[3]) || p.main) : chance(0.9) || !p.cross.length ? p.main : pick(p.cross);
         const sTs = at(ds, start);
         const noticeMs = chance(LATE[p.name] || 0.08) ? (2 + R() * 44) * 3600e3 : (1 + R() * 11) * DAY;
         const createdAt = Math.min(sTs - noticeMs, now - (0.05 + R() * 2) * DAY);
-        const pool2 = ppl.filter(q => q.id !== p.id && onAt(q, d));
+        const busyNow = new Set(sd ? (sd.shifts || []).filter(y => y[1] < end && start < y[2]).map(y => y[0].toLowerCase()) : []);
+        const pool2 = ppl.filter(q => q.id !== p.id && onAt(q, d) && !busyNow.has((q.schedName || q.name).toLowerCase()));
         const trainedPool = pool2.filter(q => trained(q, position)), others = pool2.filter(q => !trained(q, position));
         const coverPick = () => (chance(0.1) && others.length) ? weighted(others) : (trainedPool.length ? weighted(trainedPool) : null);
         const mgr = pick(mgrs.filter(m => m.id !== p.id));
@@ -3431,6 +3445,17 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       }
       allReqs.push(r); put("requests", r.id, r);
     }
+    // approved covers on posted weeks go onto the test schedule, like the real app does
+    if (live) {
+      for (const r of allReqs) {
+        if (r.status !== "approved" || !r.assignedTo || isExtra(r)) continue;
+        const day = schedDay(r.date); if (!day) continue;
+        const from = (ppl[+r.requesterId.slice(3)].schedName || ppl[+r.requesterId.slice(3)].name), to = ppl[+r.assignedTo.slice(3)];
+        const y = day.shifts.find(x => x[0] === from && x[1] === r.start && x[2] === r.end); if (!y) continue;
+        y[5] = [y[0], y[1], y[2]]; y[4] = "changed"; y[0] = to.schedName || to.name;
+      }
+      for (const w of Object.values(sched)) put("schedules", w.id, { weekStart: w.id, days: w.days, fileName: w.fileName || "copied from the live schedule", uploadedBy: ppl[0].id, uploadedAt: now - 2 * DAY });
+    }
     // leave the 3 most recent covered shifts unconfirmed so "Did they work it?" has something to check
     allReqs.filter(r => r.status === "approved" && r.outcome && endOf(r).getTime() < now).sort((a, b) => startOf(b) - startOf(a)).slice(0, 3)
       .forEach(r => { delete r.outcome; delete r.outcomeBy; delete r.outcomeAt; delete r.excused; });
@@ -3446,7 +3471,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         put("messages", "ms_" + String(++mn).padStart(4, "0"), { conv: "team", from: from.id, text: pick(TEAM_LINES).replace("{n}", other.name), ts });
       }
     }
-    const dmPairs = [["st_00", "st_04"], ["st_00", "st_08"], ["st_03", "st_09"], ["st_06", "st_14"], ["st_00", "st_16"], ["st_12", "st_20"]];
+    const dmPairs = [["st_00", "st_04"], ["st_00", "st_08"], ["st_03", "st_09"], ["st_06", "st_14"], ["st_00", "st_16"], ["st_12", "st_20"]].filter(([a, b]) => +a.slice(3) < ppl.length && +b.slice(3) < ppl.length);
     dmPairs.forEach(([a, b], k) => {
       const lines = DM_LINES[k % DM_LINES.length]; let ts = now - (1 + k) * 0.6 * DAY;
       lines.forEach((text, j) => { ts += (5 + R() * 40) * 60e3; put("messages", "ms_" + String(++mn).padStart(4, "0"), { conv: "dm:" + [a, b].sort().join(":"), from: j % 2 ? b : a, text, ts: Math.round(Math.min(ts, now - 60e3)) }); });
@@ -3454,14 +3479,57 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     put("chatread", "st_00", { team: now - 1.5 * DAY });
     return out;
   }
-  async function resetTest() {
+  // current employees: active app accounts plus everyone on the posted schedule without one; the person building test mode goes first (st_00)
+  function livePeople(live, R) {
+    const out = [], seen = new Set(), meLive = live.staff.find(x => x.id === live.meId);
+    const add = (o) => { const k = (o.schedName || o.name).toLowerCase(); if (seen.has(k)) return; seen.add(k); out.push(o); };
+    const beh = () => ({ rate: 0.015 + R() * 0.06, pickup: 0.3 + R() * 1.2, rel: 0.85 + R() * 0.15, fav: R() < 0.4 ? Math.floor(R() * 7) : -1, hired: 200 + Math.floor(R() * 700), left: null, speed: 0.3 + Math.pow(R(), 2) * 14 });
+    const fromAcct = (x) => ({ name: x.name, schedName: x.schedName || null, role: x.role === "admin" ? "management" : x.role, main: mainOf(x) || "Budtender", cross: crossOf(x), ...beh() });
+    if (meLive) add({ ...fromAcct(meLive), rate: 0.01 });
+    for (const x of live.staff.filter(x => x.active !== false && x.id !== live.meId).sort((a, b) => a.name.localeCompare(b.name))) add(fromAcct(x));
+    const latest = live.scheds.slice(-2), names = [...new Set(latest.flatMap(w => Object.values(w.days || {}).flatMap(d => (d.shifts || []).map(y => y[0]))))].sort((a, b) => a.localeCompare(b));
+    const job = (n) => { for (const w of latest.slice().reverse()) for (const d of Object.values(w.days || {})) { const y = (d.shifts || []).find(z => z[0] === n); if (y) return y[3]; } return ""; };
+    for (const n of names) add({ name: n.slice(0, 30), schedName: n, role: roleOfJob(job(n)), main: posOfJob(job(n)), cross: [], ...beh() });
+    if (!out.some(p => p.role === "management")) out[0].role = "management";
+    return out.map((p, i) => ({ ...p, id: "st_" + pad2(i), i }));
+  }
+  // where test data comes from: the live schedule and staff (when there is one) or the made-up sample team
+  async function liveSnapshot() {
+    try {
+      const r = await api.call("/api/sync?ns=live&since=0"), docs = r.docs || [];
+      const staff = docs.filter(d => d.col === "staff").map(d => ({ id: d.id, ...d.data })), scheds = docs.filter(d => d.col === "schedules").map(d => ({ id: d.id, ...d.data })).sort((a, b) => a.id.localeCompare(b.id));
+      return { staff, scheds, meId: r.me };
+    } catch (e) { return null; }
+  }
+  function askTestSource(live) {
+    return new Promise((resolve) => {
+      const done = (v) => { closeSheet(); resolve(v); };
+      const n = new Set([...live.staff.filter(x => x.active !== false).map(x => (x.schedName || x.name).toLowerCase()), ...live.scheds.slice(-2).flatMap(w => Object.values(w.days || {}).flatMap(d => (d.shifts || []).map(y => y[0].toLowerCase())))]).size;
+      openSheet(el("div", { class: "sheet-h" }, el("h2", null, "Build test mode from…"), el("span", { class: "sub" }, "Test data is practice only. Nothing here touches the live app.")),
+        el("div", { class: "menu" },
+          el("button", { class: "btn ok", type: "button", id: "tsLive", onclick: () => done("live") }, el("span", null, "The current schedule and employees"), el("small", null, live.scheds.length + " week" + (live.scheds.length === 1 ? "" : "s") + " · " + n + " people")),
+          el("button", { class: "btn", type: "button", id: "tsSample", onclick: () => done("sample") }, el("span", null, "The sample team"), el("small", null, "38 made-up people"))),
+        el("p", { class: "hint", style: "margin:0" }, "Either way you get months of practice cover requests, offers, approvals, no-shows and chat to try things on."));
+      const m = $("sheet"); m.querySelector(".mcard > .btn.ghost").onclick = () => done(null); m.onclick = (e) => { if (e.target === m) done(null); };
+    });
+  }
+  async function resetTest(source) {
     if (!S.test || S.bulk) return;
+    let live = null;
+    if (source !== "sample") {
+      const snap = await liveSnapshot();
+      if (snap && snap.scheds.length) {
+        const pickSrc = source || await askTestSource(snap);
+        if (!pickSrc) return false;
+        if (pickSrc === "live") live = snap;
+      }
+    }
     S.bulk = true; showScreen("msg");
     try {
       $("loadText").textContent = "Clearing old test data…";
       await api.call("/api/test/reset", {});
       S.db.clearNs("test");
-      const items = buildTestData();
+      const items = buildTestData(live);
       // hash practice login codes (code = 10000 + list position) so the keypad works too
       for (const [path, data] of items) if (path.startsWith("t_staff/")) { data.pinSalt = newSalt(); data.pinHash = await hashPin(data.pinSalt, data.code); delete data.code; }
       // write settings last: its seedVersion marks a finished build
@@ -3481,7 +3549,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     if (!S.test || seedChecked) return; seedChecked = true;
     try {
       const s = await S.db.doc("t_settings/main").get();
-      if (!s.exists || (s.data() || {}).seedVersion !== SEED_V) await resetTest();
+      if (!s.exists || (s.data() || {}).seedVersion !== SEED_V) { if (await resetTest() === false) await resetTest("sample"); }
     } catch (e) { seedChecked = false; }
   }
   function setMode(test) {

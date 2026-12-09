@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.6.1: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.6.2: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).
@@ -143,7 +143,7 @@ Opening test mode for the first time, or tapping **Reset** on the test bar, asks
 
 ### View as, and the bottom bar (v2.6.1)
 
-- **Bottom bar:** everyone has seven slots with Request in the middle. The last slot is **Manage** for managers and leads, and **Profile** for everyone else (and for managers who hide the Manage tab). Manage has a **My profile** link.
+- **Bottom bar:** everyone has seven slots with Request in the middle. The last slot is **Manage** for managers and leads, and **Profile** for everyone else. Manage has a **My profile** link.
 - **View as:** managers and admins can pick **View the app as** Employee, Lead or Manager on their profile. A banner shows while previewing, with **Back to my view**. Only the screens change: the account keeps its manager access, and anything done while previewing still counts as you.
 
 ## Phone notifications

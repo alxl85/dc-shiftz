@@ -458,7 +458,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.6.1</span>
+      <span class="ver">v2.6.2</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -759,11 +759,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 
       <div id="m-settings" hidden>
         <div class="view-head"><h2>Settings</h2></div>
-        <div class="panel">
-          <span class="flabel">Privacy</span>
-          <label class="check"><input type="checkbox" id="hideMgmt"><span>Hide the Manage tab on my screen. Tap the DC SH!FTZ logo three times to open it.</span></label>
-        </div>
-        <div class="panel" id="schedLinkCard" style="margin-top:12px">
+        <div class="panel" id="schedLinkCard">
           <span class="flabel">Schedule names</span>
           <span class="hint">People on the uploaded schedule who don't have an app account yet. Add them as a new user, or link the name to someone who already has an account.</span>
           <div id="schedLinks"></div>
@@ -1049,7 +1045,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   // Only the screens change; the server still knows who you really are.
   const realMe = () => S.staff[S.meId] || null;
   const VIEW_ROLES = { employee: "Employee", lead: "Lead", management: "Manager" };
-  const me = () => { const m = realMe(); return m && S.viewAs && isMgrRole(m) ? { ...m, role: S.viewAs, hideMgmt: false } : m; };
+  const me = () => { const m = realMe(); return m && S.viewAs && isMgrRole(m) ? { ...m, role: S.viewAs } : m; };
   const isAdminRole = (s) => !!(s && s.role === "admin");
   function setViewAs(role) {
     S.viewAs = role && realMe() && isMgrRole(realMe()) && role !== realMe().role ? role : null;
@@ -1235,7 +1231,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   $("spLogout").addEventListener("click", logout);
 
   // ---------- navigation ----------
-  function showManageTab() { return canManage() && !me().hideMgmt; }
+  const showManageTab = () => canManage(); // managers and leads always see Manage
   function setView(v) {
     if (v === "manage" && !canManage()) v = "open";
     if (v === "manage" && isLead()) S.mview = "reports";
@@ -1248,7 +1244,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     if (v === "account") prepAccount();
     if (v === "alerts") markAlertsRead();
     if (v === "chat" && !chatOk()) openTerms();
-    if (v === "manage") { $("hideMgmt").checked = !!(me() && me().hideMgmt); $("testCard").hidden = !(S.owner || isMgr()) || S.test; $("hrEmail").value = S.settings.hrEmail || ""; $("payAnchor").value = payCfg().anchor; $("payLen").value = String(payCfg().days);
+    if (v === "manage") { $("testCard").hidden = !(S.owner || isMgr()) || S.test; $("hrEmail").value = S.settings.hrEmail || ""; $("payAnchor").value = payCfg().anchor; $("payLen").value = String(payCfg().days);
       $("tzSel").replaceChildren(...Object.entries(STORE_TZS).map(([v, l]) => el("option", { value: v }, l))); $("tzSel").value = storeTz(); }
     window.scrollTo(0, 0);
     render();
@@ -1257,12 +1253,6 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   $("whoBtn").addEventListener("click", () => setView("account"));
   $("viewAsExit").addEventListener("click", () => setViewAs(null));
   $("mgProfile").addEventListener("click", () => setView("account"));
-  // Hidden door to Manage: three quick taps on the logo
-  let taps = [];
-  $("logo").addEventListener("click", () => {
-    const now = Date.now(); taps = taps.filter(t => now - t < 1500); taps.push(now);
-    if (taps.length >= 3) { taps = []; if (canManage()) setView("manage"); }
-  });
   function setMView(m) {
     if (isLead()) m = "reports";
     S.mview = m;
@@ -3240,11 +3230,6 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   });
 
   // ---------- MANAGE: settings ----------
-  $("hideMgmt").addEventListener("change", async () => {
-    const v = $("hideMgmt").checked;
-    try { await D("staff", S.meId).update({ hideMgmt: v }); toast(v ? "Manage tab hidden. Tap the logo three times to get back here." : "Manage tab is showing again."); }
-    catch (e) { toast("Couldn't save that. Try again."); }
-  });
   let mapSaving = Promise.resolve();
   function saveCoverMap(map) {
     mapSaving = mapSaving.then(async () => {

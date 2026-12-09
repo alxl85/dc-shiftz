@@ -230,7 +230,7 @@ function checkWrite(me, op, col, id, cur, patch, next) {
       if (op === "delete" || op === "add" || op === "set") fail(403, "Use the staff screen to add people.", "forbidden");
       if (Object.keys(patch).some(k => PIN_KEYS.includes(k))) fail(403, "Login codes change through the code screens only.", "forbidden");
       if (!cur) fail(404, "That person doesn't exist.", "missing");
-      if (id === me.id && onlyKeys(patch, ["email", "emailAlerts", "hideMgmt", "chatTermsV", "chatTermsAt", "pushOpen"])) return;
+      if (id === me.id && onlyKeys(patch, ["email", "emailAlerts", "chatTermsV", "chatTermsAt", "pushOpen"])) return;
       if (!mgr) fail(403, "Only managers can change staff.", "forbidden");
       if ((isAdmin(cur) || next.role === "admin") && !isAdmin(me)) fail(403, "Only an admin can change an admin account.", "forbidden");
       if (id === me.id && patch.active === false) fail(403, "You can't deactivate yourself.", "forbidden");

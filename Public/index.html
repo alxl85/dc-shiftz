@@ -173,6 +173,13 @@ a.btn.ok{color:#fff}
 .wkrow .g span.w{color:var(--ink);background:var(--accent-soft)}
 .wkrow .g span.o{color:var(--u2);background:var(--u2-soft)}
 .wkrow .f{grid-column:1 / -1;display:flex;gap:4px;flex-wrap:wrap}
+.pickl{display:grid;gap:6px}
+.pickl button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--field);border-radius:10px;padding:10px 12px;font:inherit;color:var(--ink);cursor:pointer;min-height:48px}
+.pickl button b{font-weight:700}
+.pickl button .tm{font-family:var(--font-mono);font-size:13px;text-align:right;white-space:nowrap}
+.pickl button small{grid-column:1 / -1;color:var(--muted);font-size:12px}
+.pickl button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.pickl button:disabled{opacity:.55;cursor:default}
 .chk{grid-column:1 / -1;font-size:12px;display:grid;gap:1px;margin-top:2px}
 .chk .bad{color:var(--u1);font-weight:700}
 .chk .warn{color:var(--u2);font-weight:600}
@@ -448,7 +455,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.5.0</span>
+      <span class="ver">v2.5.1</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -502,6 +509,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
             <label><input type="radio" name="rKind" id="rKindExtra" value="extra">Open shift<small>extra hours</small></label>
           </div>
         </div>
+        <div class="field" id="myShiftsBox" hidden></div>
         <div class="field">
           <label for="rDate">Date</label>
           <input type="date" id="rDate">
@@ -1547,15 +1555,47 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   }
   function requestFromSchedule(r, role) {
     setView("request");
+    fillReqFrom(r, role);
+    toast("Filled in from your " + dayShort(r.date) + " shift. Check it and send.");
+  }
+  function fillReqFrom(r, role) {
     $("rKindCover").checked = true; $("rArranged").checked = false; $("arrangedBox").hidden = true;
     $("rDate").value = r.date;
     const type = Object.keys(PRESET).find(k => PRESET[k].start === r.start && PRESET[k].end === r.end) || "custom";
     $({ morning: "rTypeM", close: "rTypeC", custom: "rTypeX" }[type]).checked = true;
     if (type === "custom") { $("rStart").value = r.start; $("rEnd").value = r.end; }
     const pos = posFromRole(role); if (pos) $("rPos").value = pos;
-    syncType(); syncKind(); fillWith();
-    toast("Filled in from your " + dayShort(r.date) + " shift. Check it and send.");
+    syncType(); syncKind(); fillWith(); renderMyShiftPick();
   }
+  // Request cover: when this account is linked to the schedule, pick from their own upcoming shifts
+  function myUpcomingShifts() {
+    if (!me() || !onSchedule(me())) return [];
+    const out = [];
+    for (const w of S.scheds) for (const k of Object.keys(w.days || {}).sort()) for (const y of (w.days[k].shifts || [])) if (isMe(y[0]) && isFuture({ date: k, start: y[1], end: y[2] })) out.push([k, y]);
+    return out.sort((a, b) => (a[0] + a[1][1]).localeCompare(b[0] + b[1][1])).slice(0, 14);
+  }
+  function formShift() {
+    const type = $("rTypeX").checked ? "custom" : $("rTypeC").checked ? "close" : "morning";
+    return { date: $("rDate").value, start: type === "custom" ? $("rStart").value : PRESET[type].start, end: type === "custom" ? $("rEnd").value : PRESET[type].end };
+  }
+  function renderMyShiftPick() {
+    const box = $("myShiftsBox");
+    if (!me() || postingExtra() || !S.scheds.length) { box.hidden = true; return; }
+    box.hidden = false;
+    if (!onSchedule(me())) return box.replaceChildren(el("p", { class: "hint", style: "margin:0" }, "Your account isn't linked to your name on the schedule, so pick the date and hours below. " + (isMgr() ? "Link it in Manage → Staff → your profile → Name on schedule." : "Ask a manager to link it and your shifts will show here.")));
+    const list = myUpcomingShifts();
+    if (!list.length) return box.replaceChildren(el("p", { class: "hint", style: "margin:0" }, "You have no upcoming shifts on the posted schedule. Pick the date and hours below."));
+    const cur = formShift();
+    box.replaceChildren(el("span", { class: "flabel" }, "Pick one of your shifts"),
+      el("div", { class: "pickl" }, list.map(([k, y]) => {
+        const r = { date: k, start: y[1], end: y[2] }, asked = myRequestFor(r), on = cur.date === k && cur.start === y[1] && cur.end === y[2];
+        return el("button", { type: "button", "aria-pressed": String(on), disabled: !!asked, onclick: () => fillReqFrom(r, y[3]) },
+          el("b", null, dayShort(k)), el("span", { class: "tm" }, t12(y[1]) + "–" + t12(y[2])), el("small", null, (niceRole(y[3]) || "Shift") + (asked ? " · cover already requested" : "")));
+      })),
+      el("span", { class: "hint" }, "Picking a shift fills in everything below. You can still change the hours, for example to ask for just part of it."));
+  }
+  ["rDate", "rStart", "rEnd", "rTypeM", "rTypeC", "rTypeX"].forEach(id => $(id).addEventListener("change", () => renderMyShiftPick()));
+  ["rKindCover", "rKindExtra"].forEach(id => $(id).addEventListener("change", () => renderMyShiftPick()));
   // ----- shift menu (tap a name on the schedule)
   const sameShift = (x, name, start, end) => x[0] === name && x[1] === start && x[2] === end;
   const openChangesFor = (date, x) => S.changes.filter(c => ["confirming", "pending"].includes(c.status) &&
@@ -2219,6 +2259,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     fillSelect($("rPos"), ps.map(p => [p, p]), true);
     $("kindBox").hidden = !isMgr(); if (!isMgr()) $("rKindCover").checked = true;
     fillWith(); syncType(); syncKind(); $("reqErr").textContent = "";
+    renderMyShiftPick();
   }
   $("reqForm").addEventListener("submit", async (e) => {
     e.preventDefault(); const err = $("reqErr"); err.textContent = "";
@@ -3477,7 +3518,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     else if (S.view === "sched") renderSched();
     else if (S.view === "chat") renderChat();
     else if (S.view === "alerts") renderAlerts();
-    else if (S.view === "request" && !$("arrangedBox").hidden) fillWith();
+    else if (S.view === "request") { if (!$("arrangedBox").hidden) fillWith(); renderMyShiftPick(); }
     else if (S.view === "manage") {
       if (S.mview === "approvals") renderApprovals();
       else if (S.mview === "staff") renderStaff();

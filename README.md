@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.7.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.7.1: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).

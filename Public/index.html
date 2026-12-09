@@ -474,7 +474,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.7.0</span>
+      <span class="ver">v2.7.1</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -1007,6 +1007,10 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   }
 
   // ---------- small helpers ----------
+  // Lists are built with "show this or nothing"; skip the nothings instead of printing "null" (e.g. a day with no open shifts).
+  for (const proto of [Element.prototype, DocumentFragment.prototype]) for (const fn of ["replaceChildren", "append", "prepend"]) {
+    const orig = proto[fn]; proto[fn] = function (...kids) { return orig.apply(this, kids.filter(k => k !== null && k !== undefined && k !== false)); };
+  }
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
     if (attrs) for (const [k, v] of Object.entries(attrs)) {

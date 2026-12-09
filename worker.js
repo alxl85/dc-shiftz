@@ -201,6 +201,17 @@ function shiftWords(r) {
 // ---------- write rules ----------
 const onlyKeys = (patch, allowed) => Object.keys(patch).every(k => allowed.includes(k));
 const PIN_KEYS = ["pinHash", "pinSalt", "pinTemp"];
+// Cover can only be requested for a shift on the posted schedule that belongs to the person asking
+// (their account's schedule name, or their app name when it matches the schedule exactly).
+async function checkOnSchedule(env, me, r) {
+  const help = " If your shifts don't show, ask a manager to link your account to your name on the schedule.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r.date || "")) || !r.start || !r.end) fail(400, "Pick one of your shifts on the schedule." + help, "invalid");
+  const d = new Date(r.date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  const wk = strip(await getDoc(env, "schedules", d.toISOString().slice(0, 10)));
+  const day = wk && wk.days && wk.days[r.date], n = String(me.schedName || me.name || "").trim().toLowerCase();
+  const ok = day && (day.shifts || []).some(y => String(y[0]).toLowerCase() === n && y[1] <= r.start && r.end <= y[2]);
+  if (!ok) fail(400, "That shift isn't yours on the posted schedule, so cover can't be requested for it." + help, "not_scheduled");
+}
 function checkWrite(me, op, col, id, cur, patch, next) {
   const mgr = isMgr(me);
   switch (col) {
@@ -312,6 +323,7 @@ async function handleWrite(env, me, body, ctx, origin) {
     if (test) { if (!isMgr(me)) fail(403, "Test mode is for managers.", "forbidden"); }
     else {
       checkWrite(me, op, col, id, cur, patch, next || {});
+      if (col === "requests" && op === "add" && next.kind !== "extra") await checkOnSchedule(env, me, next);
       if (col === "shift_audit_logs") Object.assign(next, { actorId: me.id, actorName: me.name, ts: now });
       if (col === "messages") next.ts = now;
       if (col === "volunteers" && op === "set") {

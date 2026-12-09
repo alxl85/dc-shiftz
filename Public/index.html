@@ -474,7 +474,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.7.1</span>
+      <span class="ver">v2.8.0</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -535,6 +535,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
           </div>
         </div>
         <div class="field" id="myShiftsBox" hidden></div>
+        <div id="manualFields">
         <div class="field">
           <label for="rDate">Date</label>
           <input type="date" id="rDate">
@@ -555,6 +556,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
           <label for="rPos">Position</label>
           <select id="rPos"></select>
         </div>
+        </div>
+        <div id="reqRest">
         <div class="field">
           <label for="rNote" id="rNoteLbl">Note for management (optional)</label>
           <textarea id="rNote" rows="2" maxlength="200" placeholder="Only managers see this."></textarea>
@@ -567,6 +570,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         </div>
         <div class="err" id="reqErr"></div>
         <button class="btn primary block" type="submit" id="reqBtn">Send request</button>
+        </div>
       </form>
     </section>
 
@@ -1732,21 +1736,28 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const type = $("rTypeX").checked ? "custom" : $("rTypeC").checked ? "close" : "morning";
     return { date: $("rDate").value, start: type === "custom" ? $("rStart").value : PRESET[type].start, end: type === "custom" ? $("rEnd").value : PRESET[type].end };
   }
+  // Cover is only for your own shifts on the posted schedule: pick one (date, hours and position fill in and stay locked).
+  const pickedShift = () => { const cur = formShift(); return myUpcomingShifts().find(([k, y]) => cur.date === k && cur.start === y[1] && cur.end === y[2]) || null; };
   function renderMyShiftPick() {
     const box = $("myShiftsBox");
-    if (!me() || postingExtra() || !S.scheds.length) { box.hidden = true; return; }
-    box.hidden = false;
-    if (!onSchedule(me())) return box.replaceChildren(el("p", { class: "hint", style: "margin:0" }, "Your account isn't linked to your name on the schedule, so pick the date and hours below. " + (isMgr() ? "Link it in Manage → Staff → your profile → Name on schedule." : "Ask a manager to link it and your shifts will show here.")));
+    if (!me()) return;
+    if (postingExtra()) { box.hidden = true; $("manualFields").hidden = false; $("reqRest").hidden = false; $("reqBtn").disabled = false; return; }
+    box.hidden = false; $("manualFields").hidden = true;
+    const stop = (title, text) => { $("reqRest").hidden = true; box.replaceChildren(el("div", { class: "empty", style: "margin:0" }, el("strong", null, title), text)); };
+    if (!S.scheds.length) return stop("No schedule posted yet", "Cover can only be requested for a shift on the posted schedule. " + (isMgr() ? "Upload this week's schedule on the Schedule tab." : "A manager needs to upload it first."));
+    if (!onSchedule(me())) return stop("Your account isn't linked to the schedule", isMgr() ? "Set Name on schedule on your profile in Manage → Staff, then your shifts show here." : "Ask a manager to link your account to your name on the schedule. Then your shifts show here and you can request cover.");
     const list = myUpcomingShifts();
-    if (!list.length) return box.replaceChildren(el("p", { class: "hint", style: "margin:0" }, "You have no upcoming shifts on the posted schedule. Pick the date and hours below."));
-    const cur = formShift();
-    box.replaceChildren(el("span", { class: "flabel" }, "Pick one of your shifts"),
+    if (!list.length) return stop("No upcoming shifts", "You don't have an upcoming shift on the posted schedule, so there's nothing to request cover for.");
+    $("reqRest").hidden = false;
+    const cur = pickedShift();
+    $("reqBtn").disabled = !cur;
+    box.replaceChildren(el("span", { class: "flabel" }, "Which shift do you need covered?"),
       el("div", { class: "pickl" }, list.map(([k, y]) => {
-        const r = { date: k, start: y[1], end: y[2] }, asked = myRequestFor(r), on = cur.date === k && cur.start === y[1] && cur.end === y[2];
+        const r = { date: k, start: y[1], end: y[2] }, asked = myRequestFor(r), on = !!cur && cur[0] === k && cur[1][1] === y[1] && cur[1][2] === y[2];
         return el("button", { type: "button", "aria-pressed": String(on), disabled: !!asked, onclick: () => fillReqFrom(r, y[3]) },
           el("b", null, dayShort(k)), el("span", { class: "tm" }, t12(y[1]) + "–" + t12(y[2])), el("small", null, (niceRole(y[3]) || "Shift") + (asked ? " · cover already requested" : "")));
       })),
-      el("span", { class: "hint" }, "Picking a shift fills in everything below. You can still change the hours, for example to ask for just part of it."));
+      el("span", { class: "hint" }, cur ? "Requesting cover for " + dayShort(cur[0]) + ", " + t12(cur[1][1]) + "–" + t12(cur[1][2]) + "." : "Pick one of your shifts from the posted schedule."));
   }
   ["rDate", "rStart", "rEnd", "rTypeM", "rTypeC", "rTypeX"].forEach(id => $(id).addEventListener("change", () => renderMyShiftPick()));
   ["rKindCover", "rKindExtra"].forEach(id => $(id).addEventListener("change", () => renderMyShiftPick()));
@@ -2527,6 +2538,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const end = type === "custom" ? $("rEnd").value : PRESET[type].end;
     const position = $("rPos").value, note = $("rNote").value.trim();
     const extra = postingExtra(), arranged = !extra && $("rArranged").checked, withId = $("rWith").value;
+    if (!extra && !pickedShift()) return (err.textContent = "Pick one of your shifts on the schedule.");
     if (!date) return (err.textContent = extra ? "Pick the date of the shift." : "Pick the date you need covered.");
     if (!start || !end) return (err.textContent = "Set a start and end time.");
     if (start === end) return (err.textContent = "Start and end can't be the same time.");

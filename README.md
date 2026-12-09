@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.7.1: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.8.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).
@@ -115,7 +115,7 @@ Managers open **Schedule** → **Upload schedule PDF** and pick the weekly "All 
   - **Managers and admins:** change hours, give the shift to someone else, switch it with another shift, remove it, view profile, message, add as a user, or link. Changes save to the schedule right away, the people affected get an alert, and edited rows show "Changed".
   - **Employees and leads:** on their own upcoming shift: request cover, request different hours, or swap with a coworker. On a coworker's shift: ask to swap with one of their own shifts that week. A swap goes to the coworker to accept, then to a manager. Hours changes go straight to a manager. Managers decide under Manage → Approvals → Shift changes, and approving updates the schedule.
   - Re-uploading a PDF for a day with in-app changes shows a warning, because the PDF replaces that day.
-- **Request cover from your own shifts:** when your account is linked to the schedule, Request cover lists your upcoming shifts. Picking one fills in the date, hours and position (you can still adjust them for partial cover). Shifts you've already asked to cover are greyed out. Unlinked accounts are told to ask a manager to link them.
+- **Cover only for your own scheduled shifts:** Request cover lists your upcoming shifts from the posted schedule and nothing else; there are no date or time fields. Pick one and send. Shifts already requested are greyed out. Accounts not linked to a schedule name, or with no upcoming shifts, can't request cover and are told why. The server enforces this too. Managers posting an extra open shift still choose any date and hours.
 - **Tap to request cover:** tapping one of your own upcoming shifts opens Request cover with the date, hours and position filled in. Once a request exists, the shift shows "Cover requested" instead.
 - Schedules older than 8 weeks are cleared by the nightly cleanup. Everyone gets a "New schedule posted" notification the first time a week is uploaded.
 

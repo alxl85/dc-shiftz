@@ -1,6 +1,6 @@
 # DC SH!FTZ on Cloudflare (free)
 
-DC SH!FTZ v2.4.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
+DC SH!FTZ v2.5.0: the same app the team uses now, moved off the Claude-hosted page onto its own free server and database.
 
 - **App + server:** one Cloudflare Worker (`src/worker.js`) serves the screens (`public/`) and the API (`/api/*`).
 - **Database:** Cloudflare D1, a SQLite database (`schema.sql`).
@@ -129,6 +129,12 @@ Managers open **Schedule** → **Upload schedule PDF** and pick the weekly "All 
 - **Calendar:** Schedule → Your week → Add to calendar gives a private link that keeps a phone calendar up to date (iPhone, Google, Outlook), or a one-time .ics download. Reset link turns the old one off.
 - **Add everyone:** Settings → Schedule names → Add all as users creates accounts for everyone on the schedule with role and position from their job title, then shows a printable sheet of one-time codes. Managers are listed for review, and names that might already have an account are left unticked.
 - **Cleanup:** Settings lists accounts not on the last two schedules (with Deactivate) and suggests main positions from job titles.
+
+### Flags, filters and the week report (v2.5)
+
+- **Flags:** the upload preview lists shifts that look wrong: starts before 6:00a or after 8:00p (with a likely am/pm fix), under 3 hours, over 13.5 hours, overlapping shifts, scheduled during time off, and all 7 days. Managers and leads see a "Check" tag on those shifts. Where the fix is clear, the manager's shift menu has a one-tap **Fix**.
+- **Filters:** job, time of day (Opening, Mid, Closing), and for managers and leads: Flagged, Changed in the app, Not in the app and In the app. They work on the day list and on search.
+- **Week report** (managers and leads; Schedule → Week report): total hours versus last week, people and average hours, overtime hours and who's over 40, close to 40, full-time (30 h+) versus part-time, PTO and unpaid days off, 6+ days in a row, clopens and under 10 h rest, 12 h+ shifts, flags, coverage (requests, approvals, call-offs, no-shows, extra shifts, swaps), hours by job, and a per-employee Mon–Sun hours grid you can filter and sort. **Download week (Excel)** has Summary, By employee, Hours by job, Flags, Shifts and Time off sheets.
 
 ## Phone notifications
 

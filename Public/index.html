@@ -151,6 +151,28 @@ a.btn.ok{color:#fff}
 .codes td{padding:6px 4px;border-top:1px solid var(--line)}
 .codes td.c{font-family:var(--font-mono);font-weight:700;letter-spacing:.12em;text-align:right}
 @media print{body>*:not(#sheet){display:none!important}#sheet{position:static;background:none;padding:0;display:block}#sheet .mcard{border:0;max-height:none;overflow:visible}#sheet .noprint{display:none!important}}
+.sfbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.sfbar select{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:8px;min-height:40px;width:100%;min-width:0;color:var(--ink);font-size:14px}
+.chips2{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chips2 button{border:1px solid var(--line);background:var(--field);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
+.chips2 button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.flagl{display:grid;gap:4px;font-size:13px}
+.flagl div{padding:6px 8px;border-left:3px solid var(--u2);background:var(--u2-soft);border-radius:4px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.tile b{display:block;font-family:var(--font-mono);font-size:22px;line-height:1.2}
+.tile span{font-size:12px;color:var(--muted)}
+.tile.warn b{color:var(--u2)}
+.kv2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.kv2 span:nth-child(even){font-family:var(--font-mono);text-align:right}
+.wkrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:9px 12px;border-top:1px solid var(--line);width:100%;background:var(--surface);border-left:0;border-right:0;border-bottom:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.wkrow:first-child{border-top:0}
+.wkrow .h{font-family:var(--font-mono);font-weight:700;text-align:right}
+.wkrow .g{grid-column:1 / -1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;font-family:var(--font-mono);font-size:11px;text-align:center}
+.wkrow .g span{background:var(--field);border-radius:4px;padding:3px 0;color:var(--muted)}
+.wkrow .g span.w{color:var(--ink);background:var(--accent-soft)}
+.wkrow .g span.o{color:var(--u2);background:var(--u2-soft)}
+.wkrow .f{grid-column:1 / -1;display:flex;gap:4px;flex-wrap:wrap}
 .chk{grid-column:1 / -1;font-size:12px;display:grid;gap:1px;margin-top:2px}
 .chk .bad{color:var(--u1);font-weight:700}
 .chk .warn{color:var(--u2);font-weight:600}
@@ -426,7 +448,7 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   <header class="bar">
     <div class="wrap">
       <button class="logo brand" id="logo" type="button" aria-label="DC SH!FTZ"></button>
-      <span class="ver">v2.4.0</span>
+      <span class="ver">v2.5.0</span>
       <button class="who-btn" id="whoBtn" type="button" aria-label="My account"><span class="nm" id="whoName"></span></button>
     </div>
   </header>
@@ -1510,6 +1532,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const kids = [el("span", { class: "nm" }, title, mine && opts.you !== false ? el("span", { class: "badge b-ok", style: "margin-left:6px" }, "You") : null, x[4] ? el("span", { class: "badge b-wait", style: "margin-left:6px" }, "Changed") : null),
       el("span", { class: "tm" }, t12(x[1]) + "–" + t12(x[2])), sub ? el("span", { class: "rl" }, sub) : null];
     const pend = openChangesFor(date, x);
+    const fl = (isMgr() || isLead()) ? flagsOfShift(date, x) : [];
+    if (fl.length) kids.push(el("span", { class: "tag" }, "Check: " + fl.map(f => f.t).join("; ")));
     if (mine && fut) kids.push(el("span", { class: "go" }, myRequestFor(r) ? "Cover requested" : pend.length ? "Change requested" : "Tap for cover or a change ›"));
     else if (pend.length && (isMgr() || pend.some(c => c.withId === S.meId))) kids.push(el("span", { class: "tag" }, "Change request waiting"));
     else if (opts.person && isMgr() && !linkedSet().has(x[0].toLowerCase())) kids.push(el("span", { class: "add" }, "Not in the app"));
@@ -1539,6 +1563,35 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
   const staffFor = (name) => activeStaff().find(s => linkOf(s) === name.toLowerCase()) || null;
   const weekShifts = (wk, f) => { const w = S.scheds.find(x => x.id === wk); return w ? Array.from({ length: 7 }, (_, i) => plusDays(wk, i)).flatMap(k => ((w.days[k] && w.days[k].shifts) || []).filter(x => f(k, x)).map(x => [k, x])) : []; };
   const shiftWords = (k, x) => dayShort(k) + " · " + t12(x[1]) + "–" + t12(x[2]);
+  // ----- schedule flags: things that look like typos or problems
+  const OPEN_EARLY = "06:00", START_LATE = "20:00";
+  const flip = (hm) => { let [h, m] = hm.split(":").map(Number); h = (h + 12) % 24; return pad2(h) + ":" + pad2(m); };
+  function flagsFor(days) { // [{date, name, y, t, fix:[start,end]|null}]
+    const out = [];
+    for (const k of Object.keys(days).sort()) {
+      const d = days[k], per = {};
+      for (const y of (d.shifts || [])) {
+        const h = spanH(y[1], y[2]);
+        let fix = null;
+        if (y[1] < OPEN_EARLY || y[1] >= START_LATE) {
+          const f1 = flip(y[1]), fh = spanH(f1, y[2]);
+          if (f1 >= OPEN_EARLY && f1 < START_LATE && fh >= 3 && fh <= 13.5) fix = [f1, y[2]];
+          out.push({ date: k, name: y[0], y, t: "starts at " + t12(y[1]) + (fix ? ", maybe " + t12(fix[0]) + "?" : ""), fix });
+        } else if (y[2] > "22:30" || (y[2] < "09:00" && y[2] > y[1])) out.push({ date: k, name: y[0], y, t: "ends at " + t12(y[2]), fix: null });
+        if (h > 13.5 && !fix) out.push({ date: k, name: y[0], y, t: r1(h) + " h shift", fix: null });
+        else if (h < 3 && !fix) out.push({ date: k, name: y[0], y, t: "only " + r1(h) + " h", fix: null });
+        (per[y[0]] = per[y[0]] || []).push(y);
+      }
+      for (const [n, L] of Object.entries(per)) for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++)
+        if (L[i][1] < L[j][2] && L[j][1] < L[i][2]) out.push({ date: k, name: n, y: L[j], t: "overlaps their " + t12(L[i][1]) + "–" + t12(L[i][2]) + " shift", fix: null });
+      for (const o of (d.off || [])) if (per[o[0]]) out.push({ date: k, name: o[0], y: per[o[0]][0], t: "scheduled while on time off (" + (o[1] || "time off") + ")", fix: null });
+    }
+    const daysOn = {}; for (const k of Object.keys(days)) for (const y of (days[k].shifts || [])) (daysOn[y[0]] = daysOn[y[0]] || new Set()).add(k);
+    for (const [n, set] of Object.entries(daysOn)) if (set.size >= 7) out.push({ date: [...set].sort()[0], name: n, y: null, t: "scheduled all 7 days", fix: null });
+    return out;
+  }
+  const flagLine = (f) => f.name + " · " + dayShort(f.date) + (f.y ? " " + t12(f.y[1]) + "–" + t12(f.y[2]) : "") + ": " + f.t;
+  const flagsOfShift = (date, x) => { const d = schedOfDay(date); return d ? flagsFor({ [date]: d }).filter(f => f.y && sameShift(f.y, x[0], x[1], x[2])) : []; };
   // ----- hours and checks from the schedule
   const spanH = (a, b) => { const [h1, m1] = a.split(":").map(Number), [h2, m2] = b.split(":").map(Number); let d = (h2 * 60 + m2) - (h1 * 60 + m1); if (d <= 0) d += 1440; return d / 60; };
   const r1 = (n) => Math.round(n * 10) / 10;
@@ -1612,6 +1665,11 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const pend = openChangesFor(date, x), items = [];
     if (pend.length) items.push(el("div", { class: "memo" }, pend.map(c => changeText(c)).join(" · ")));
     if (isMgr()) {
+      for (const f of flagsOfShift(date, x)) if (f.fix) items.push(item("Fix: change to " + t12(f.fix[0]) + "–" + t12(f.fix[1]), f.t.split(",")[0], async () => {
+        await editSchedule(wk, (days) => { const y = findShift(days, date, x[0], x[1], x[2]); if (!y) throw userErr("That shift already changed. Close and try again."); track(y); y[1] = f.fix[0]; y[2] = f.fix[1]; });
+        await audit("schedule_edited", null, me().name + " fixed " + x[0] + "'s " + dayShort(date) + " shift from " + t12(x[1]) + "–" + t12(x[2]) + " to " + t12(f.fix[0]) + "–" + t12(f.fix[1]));
+        closeSheet(); toast("Fixed: " + t12(f.fix[0]) + "–" + t12(f.fix[1]) + ".");
+      }, "ok"));
       items.push(item("Change hours", "edit this shift", () => editHoursSheet(date, x)));
       items.push(item("Give shift to someone else", "replace " + x[0].split(" ")[0], () => giveSheet(date, x)));
       items.push(item("Switch with another shift", "swap two people", () => switchSheet(date, x, null)));
@@ -1843,6 +1901,9 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
         el("span", null, nS + " shifts" + (nO ? " · " + nO + " time off" : "") + " · from " + d.fileName),
         el("span", { class: "hint" }, dates.map(k => DOW[parseDate(k).getDay()] + " " + r.days[k].shifts.length).join(" · ")),
         r.missing.length ? el("span", { class: "memo" }, "Not in this PDF: " + r.missing.join(", ") + ". " + (r.missing.includes("Sunday") ? "The right edge of the page is probably cut off. Print in landscape or scale it down so all 7 days fit, or upload a second PDF that has the missing day; it gets added to this week." : "Upload a PDF that has those days and they get added to this week.")) : null,
+        (() => { const fl = flagsFor(m.days); return fl.length ? el("div", { class: "pv", style: "margin-top:6px" }, el("strong", null, "Check " + fl.length + " thing" + (fl.length === 1 ? "" : "s") + " that look off"),
+          el("div", { class: "flagl" }, fl.slice(0, 12).map(f => el("div", null, flagLine(f)))), fl.length > 12 ? el("span", { class: "hint" }, "…and " + (fl.length - 12) + " more. After saving, use the Flagged filter.") : null,
+          el("span", { class: "hint" }, "Fix them in the scheduling system and upload again, or save and use Change hours (or Fix) on each shift.")) : null; })(),
         m.app ? el("label", { class: "check", style: "margin:4px 0" }, el("input", { type: "checkbox", id: "keepApp", checked: d.keepApp !== false, onchange: (e) => { d.keepApp = e.target.checked; render(); } }),
           el("span", null, "Keep the " + m.app + " change" + (m.app === 1 ? "" : "s") + " made in the app (approved covers, swaps and edits)" + (m.conflicts ? ". " + m.conflicts + " can't be matched to this PDF and will be dropped." : ""))) : null,
         have ? diffView(diff) : null,
@@ -1901,6 +1962,116 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     } catch (e) { console.warn(e); toast(e && e.message && /schedule|dates|headings/i.test(e.message) ? e.message : "Couldn't read that PDF. Make sure it's the weekly schedule printed to PDF."); }
     finally { lbl.textContent = "Upload schedule PDF"; render(); }
   });
+  // weekly hours and HR numbers for managers and leads
+  function weekStats(wk, days, dates) {
+    const per = {}, jobs = {};
+    let total = 0, offN = { PTO: 0, other: 0 };
+    dates.forEach((k, i) => {
+      for (const y of ((days[k] && days[k].shifts) || [])) {
+        const p = per[y[0]] = per[y[0]] || { h: 0, n: 0, hd: Array(7).fill(0), off: Array(7).fill(""), jobs: {}, long: 0, dbl: 0, clo: 0, rest: 0, list: [] };
+        const h = spanH(y[1], y[2]); p.h += h; p.n++; p.hd[i] += h; p.jobs[niceRole(y[3])] = (p.jobs[niceRole(y[3])] || 0) + h; if (h >= 12) p.long++; p.list.push([k, y]); total += h;
+        const j = jobs[niceRole(y[3]) || "Other"] = jobs[niceRole(y[3]) || "Other"] || { h: 0, ppl: new Set() }; j.h += h; j.ppl.add(y[0]);
+      }
+      for (const o of ((days[k] && days[k].off) || [])) { /PTO/i.test(o[1] || "") ? offN.PTO++ : offN.other++; const p = per[o[0]]; if (p) p.off[i] = /PTO/i.test(o[1] || "") ? "PTO" : "Off"; }
+    });
+    for (const p of Object.values(per)) {
+      const byDay = {}; for (const [k, y] of p.list) (byDay[k] = byDay[k] || []).push(y);
+      for (const k of Object.keys(byDay)) if (byDay[k].length > 1) p.dbl++;
+      const seq = p.list.slice().sort((a, b) => (a[0] + a[1][1]).localeCompare(b[0] + b[1][1]));
+      for (let i = 1; i < seq.length; i++) {
+        const [k0, y0] = seq[i - 1], [k1, y1] = seq[i]; if (k0 === k1) continue; // same-day doubles are counted separately
+        const gap = (storeEpoch(k1, y1[1]) - storeEpoch(k0, y0[2], y0[2] <= y0[1])) / 36e5;
+        if (gap > 0 && gap < 10) p.rest++;
+        if (k1 === plusDays(k0, 1) && y0[2] >= "21:00" && y1[1] <= "10:00") p.clo++;
+      }
+      p.daysOn = p.hd.filter(h => h > 0).length; p.ot = Math.max(0, p.h - 40);
+      p.job = Object.entries(p.jobs).sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+    }
+    // run of consecutive days, including the end of last week when it was uploaded
+    const prevW = S.scheds.find(x => x.id === plusDays(wk, -7));
+    for (const [n, p] of Object.entries(per)) {
+      let run = 0, best = 0;
+      const on = [...Array.from({ length: 7 }, (_, i) => !!(prevW && ((prevW.days[plusDays(wk, i - 7)] || {}).shifts || []).some(y => y[0] === n))), ...p.hd.map(h => h > 0)];
+      for (const b of on) { run = b ? run + 1 : 0; if (b) best = Math.max(best, run); }
+      p.streak = best;
+    }
+    const prevTotal = prevW ? r1(Object.values(prevW.days || {}).reduce((a, d) => a + (d.shifts || []).reduce((b, y) => b + spanH(y[1], y[2]), 0), 0)) : null;
+    const reqs = S.requests.filter(r => r.date >= wk && r.date <= plusDays(wk, 6) && r.status !== "cancelled");
+    const cover = { asked: reqs.filter(r => !isExtra(r)).length, approved: reqs.filter(r => !isExtra(r) && r.status === "approved").length,
+      calloffs: reqs.filter(r => !isExtra(r) && r.createdAt && startOf(r) - r.createdAt < 2 * 36e5).length, noshows: reqs.filter(r => r.outcome === "noshow").length,
+      extras: reqs.filter(r => isExtra(r) && r.status === "approved").length, changes: S.changes.filter(c => c.week === wk && c.status === "approved").length };
+    return { per, jobs, total: r1(total), offN, prevTotal, cover, flags: flagsFor(days) };
+  }
+  function weekReport(wk, days, dates) {
+    const st = weekStats(wk, days, dates), rows = Object.entries(st.per);
+    const ppl = rows.length, ot = rows.filter(([, p]) => p.h > 40), near = rows.filter(([, p]) => p.h >= 36 && p.h <= 40);
+    const ft = rows.filter(([, p]) => p.h >= 30).length, six = rows.filter(([, p]) => p.streak >= 6), clo = rows.filter(([, p]) => p.clo), rest = rows.filter(([, p]) => p.rest);
+    const otH = r1(ot.reduce((a, [, p]) => a + p.ot, 0)), longN = rows.reduce((a, [, p]) => a + p.long, 0);
+    const tile = (v, l, warn) => el("div", { class: "tile" + (warn ? " warn" : "") }, el("b", null, v), el("span", null, l));
+    const delta = st.prevTotal == null ? null : r1(st.total - st.prevTotal);
+    const sort = S.wkSort || "hours";
+    const sorted = rows.slice().sort((a, b) => sort === "name" ? a[0].localeCompare(b[0]) : sort === "days" ? b[1].daysOn - a[1].daysOn || b[1].h - a[1].h : sort === "flags" ? (b[1].ot + b[1].clo + b[1].long + (b[1].streak >= 6)) - (a[1].ot + a[1].clo + a[1].long + (a[1].streak >= 6)) || b[1].h - a[1].h : b[1].h - a[1].h || a[0].localeCompare(b[0]))
+      .filter(([n, p]) => !S.sf?.job || p.job === S.sf.job);
+    const dl = el("button", { class: "btn block", type: "button", id: "wkDl" }, "Download week (Excel)");
+    dl.onclick = busy(dl, async () => { saveFile("DC-SHIFTZ-week_" + wk + (S.test ? "_TEST" : "") + ".xlsx", weekWorkbook(wk, days, dates, st), XLSX_TYPE); await audit("report_downloaded", null, me().name + " downloaded the week report for " + dayShort(wk)); toast("Week report downloaded."); });
+    const jobsSel = el("select", { "aria-label": "Job", style: "border:1px solid var(--line);background:var(--field);border-radius:8px;padding:8px;min-height:40px;width:100%" }, el("option", { value: "" }, "All jobs"), Object.keys(st.jobs).sort().map(j => el("option", { value: j }, j)));
+    jobsSel.value = (S.sf && S.sf.job) || ""; jobsSel.onchange = () => { S.sf = { ...(S.sf || {}), job: jobsSel.value }; render(); };
+    return [
+      el("div", { class: "tiles" },
+        tile(st.total + " h", "scheduled" + (delta == null ? "" : " · " + (delta >= 0 ? "+" : "") + delta + " vs last week")),
+        tile(ppl, "people · avg " + (ppl ? r1(st.total / ppl) : 0) + " h"),
+        tile(otH + " h", ot.length + " over 40 h (overtime)", ot.length),
+        tile(near.length, "at 36–40 h (close to overtime)", near.length),
+        tile(ft + " / " + (ppl - ft), "full-time (30 h+) / part-time"),
+        tile(st.offN.PTO + " / " + st.offN.other, "PTO / unpaid days off"),
+        tile(six.length, "working 6+ days in a row", six.length),
+        tile(clo.length, "with a clopen or under 10 h rest", clo.length || rest.length),
+        tile(longN, "shifts 12 h or longer", longN),
+        tile(st.flags.length, "schedule flags to check", st.flags.length)),
+      el("h3", { class: "sec" }, "Coverage this week"),
+      el("div", { class: "kv2" }, ...[["Cover requests", st.cover.asked], ["Approved covers", st.cover.approved], ["Call-offs (under 2 h)", st.cover.calloffs], ["No-shows", st.cover.noshows], ["Extra shifts filled", st.cover.extras], ["Approved swaps and hour changes", st.cover.changes]].flatMap(([a, b]) => [el("span", null, a), el("span", null, b)])),
+      el("h3", { class: "sec" }, "Hours by job"),
+      el("div", { class: "kv2" }, ...Object.entries(st.jobs).sort((a, b) => b[1].h - a[1].h).flatMap(([j, x]) => [el("span", null, j + " · " + x.ppl.size + " people"), el("span", null, r1(x.h) + " h")])),
+      st.flags.length ? el("details", { style: "margin-bottom:12px" }, el("summary", { class: "sec", style: "cursor:pointer" }, "Schedule flags (" + st.flags.length + ")"), el("div", { class: "flagl", style: "margin-top:6px" }, st.flags.map(f => el("div", null, flagLine(f))))) : null,
+      el("h3", { class: "sec" }, "By employee"),
+      el("div", { class: "sfbar" }, jobsSel,
+        (() => { const x = el("select", { "aria-label": "Sort", id: "wkSort", style: "border:1px solid var(--line);background:var(--field);border-radius:8px;padding:8px;min-height:40px;width:100%" }, [["hours", "Most hours"], ["flags", "Most issues"], ["days", "Most days"], ["name", "Name"]].map(([v, l]) => el("option", { value: v }, l))); x.value = sort; x.onchange = () => { S.wkSort = x.value; render(); }; return x; })()),
+      el("div", { class: "slist" }, sorted.map(([n, p]) => el("button", { type: "button", class: "wkrow", onclick: () => { S.schedMode = "days"; const f = $("schedFind"); if (f) f.value = n; render(); } },
+        el("span", null, el("span", { class: "nm", style: "font-weight:600" }, n), el("small", { style: "display:block;color:var(--muted);font-size:12px" }, p.job + " · " + p.daysOn + " day" + (p.daysOn === 1 ? "" : "s"))),
+        el("span", { class: "h" }, r1(p.h) + " h"),
+        el("span", { class: "g" }, p.hd.map((h, i) => el("span", { class: h ? "w" : p.off[i] ? "o" : "", title: DOW[parseDate(dates[i]).getDay()] }, h ? r1(h) : p.off[i] || DOW[parseDate(dates[i]).getDay()].charAt(0)))),
+        el("span", { class: "f" }, p.h > 40 ? el("span", { class: "badge b-bad" }, "+" + r1(p.ot) + " h OT") : p.h >= 36 ? el("span", { class: "badge b-wait" }, "Near 40") : null,
+          p.streak >= 6 ? el("span", { class: "badge b-wait" }, p.streak + " days in a row") : null, p.clo ? el("span", { class: "badge b-wait" }, p.clo + " clopen" + (p.clo > 1 ? "s" : "")) : null,
+          p.long ? el("span", { class: "badge b-wait" }, p.long + " long") : null, p.dbl ? el("span", { class: "badge b-wait" }, p.dbl + " double" + (p.dbl > 1 ? "s" : "")) : null,
+          p.off.some(Boolean) ? el("span", { class: "badge b-gone" }, p.off.filter(Boolean).length + " day" + (p.off.filter(Boolean).length > 1 ? "s" : "") + " off") : null)))),
+      el("p", { class: "hint" }, "Hours run start to end as scheduled, before breaks. Full-time means 30+ hours this week. Tap someone to see their shifts."),
+      dl];
+  }
+  function weekWorkbook(wk, days, dates, st) {
+    const dn = dates.map(k => DOW[parseDate(k).getDay()] + " " + parseDate(k).getDate());
+    const emp = Object.entries(st.per).sort((a, b) => a[0].localeCompare(b[0])).map(([n, p]) => {
+      const row = { "Name": n, "Main job": p.job };
+      dn.forEach((d, i) => row[d] = p.hd[i] ? r1(p.hd[i]) : (p.off[i] || ""));
+      return Object.assign(row, { "Total hours": r1(p.h), "Days worked": p.daysOn, "Overtime hours": r1(p.ot), "Days in a row (max)": p.streak, "Clopens": p.clo, "Under 10 h rest": p.rest, "Shifts 12 h+": p.long, "Doubles": p.dbl, "In the app": linkedSet().has(n.toLowerCase()) ? "Yes" : "" });
+    });
+    const shifts = dates.flatMap(k => ((days[k] && days[k].shifts) || []).map(y => ({ "Date": k, "Day": DOW[parseDate(k).getDay()], "Name": y[0], "Job": niceRole(y[3]), "Start": t12(y[1]), "End": t12(y[2]), "Hours": r1(spanH(y[1], y[2])), "Changed in app": y[4] ? "Yes" + (y[5] ? " (was " + y[5][0] + " " + t12(y[5][1]) + "–" + t12(y[5][2]) + ")" : " (added)") : "" })));
+    const off = dates.flatMap(k => ((days[k] && days[k].off) || []).map(o => ({ "Date": k, "Day": DOW[parseDate(k).getDay()], "Name": o[0], "Type": o[1] || "", "Hours": o[2] ? t12(o[2]) + "–" + t12(o[3]) : "All day" })));
+    const ppl = Object.keys(st.per).length;
+    const summary = [["Week", dayShort(wk) + " – " + dayShort(plusDays(wk, 6))], ["Scheduled hours", st.total], ["Change vs last week", st.prevTotal == null ? "Last week not uploaded" : r1(st.total - st.prevTotal)],
+      ["People scheduled", ppl], ["Average hours per person", ppl ? r1(st.total / ppl) : 0], ["Over 40 hours", Object.values(st.per).filter(p => p.h > 40).length], ["Overtime hours", r1(Object.values(st.per).reduce((a, p) => a + p.ot, 0))],
+      ["At 36–40 hours", Object.values(st.per).filter(p => p.h >= 36 && p.h <= 40).length], ["Full-time (30 h+)", Object.values(st.per).filter(p => p.h >= 30).length], ["Part-time", Object.values(st.per).filter(p => p.h < 30).length],
+      ["PTO days", st.offN.PTO], ["Unpaid / other days off", st.offN.other], ["Working 6+ days in a row", Object.values(st.per).filter(p => p.streak >= 6).length], ["Clopens", Object.values(st.per).reduce((a, p) => a + p.clo, 0)],
+      ["Cover requests", st.cover.asked], ["Approved covers", st.cover.approved], ["Call-offs (under 2 h notice)", st.cover.calloffs], ["No-shows", st.cover.noshows], ["Extra shifts filled", st.cover.extras], ["Schedule flags", st.flags.length],
+      ["Made by", (me() ? me().name : "") + ", " + stamp(Date.now())], ["Note", "Hours are start to end as scheduled, before unpaid breaks."]].map(([a, b]) => ({ "Item": a, "Value": b }));
+    return buildXlsx([
+      { name: "Summary", rows: summary, none: "" },
+      { name: "By employee", rows: emp, none: "No shifts" },
+      { name: "Hours by job", rows: Object.entries(st.jobs).map(([j, x]) => ({ "Job": j, "People": x.ppl.size, "Hours": r1(x.h) })), none: "No shifts" },
+      { name: "Flags", rows: st.flags.map(f => ({ "Date": f.date, "Name": f.name, "Shift": f.y ? t12(f.y[1]) + "–" + t12(f.y[2]) : "", "Issue": f.t })), none: "Nothing flagged" },
+      { name: "Shifts", rows: shifts, none: "No shifts" },
+      { name: "Time off", rows: off, none: "No time off" }
+    ], "DC SH!FTZ week of " + dayShort(wk));
+  }
   function renderSched() {
     renderSchedUpload();
     const wk = schedWeekNow();
@@ -1953,23 +2124,8 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
     const canHours = isMgr() || isLead();
     if (canHours && !q) out.push(el("div", { class: "seg", style: "margin-bottom:10px" },
       el("label", null, el("input", { type: "radio", name: "schedMode", value: "days", checked: S.schedMode !== "hours", onchange: () => { S.schedMode = "days"; render(); } }), "By day"),
-      el("label", null, el("input", { type: "radio", name: "schedMode", id: "modeHours", value: "hours", checked: S.schedMode === "hours", onchange: () => { S.schedMode = "hours"; render(); } }), "Hours")));
-    if (canHours && !q && S.schedMode === "hours") {
-      const per = {};
-      dates.forEach((k, i) => ((days[k] && days[k].shifts) || []).forEach(y => { const p = per[y[0]] = per[y[0]] || { h: 0, n: 0, dbl: 0, long: 0, clo: 0, days: {} }; const h = spanH(y[1], y[2]); p.h += h; p.n++; if (h >= 12) p.long++; (p.days[k] = p.days[k] || []).push(y); }));
-      for (const [n, p] of Object.entries(per)) for (const k of Object.keys(p.days)) {
-        if (p.days[k].length > 1) p.dbl++;
-        const nx = p.days[plusDays(k, 1)]; if (nx && p.days[k].some(y => y[2] >= "21:00") && nx.some(y => y[1] <= "10:00")) p.clo++;
-      }
-      const rows = Object.entries(per).sort((a, b) => b[1].h - a[1].h || a[0].localeCompare(b[0]));
-      const over = rows.filter(([, p]) => p.h > 40).length;
-      out.push(el("h3", { class: "sec", style: "margin-top:4px" }, rows.length + " people · " + r1(rows.reduce((a, [, p]) => a + p.h, 0)) + " h scheduled" + (over ? " · " + over + " over 40" : "")),
-        el("div", { class: "slist" }, rows.map(([n, p]) => el("button", { type: "button", class: "hrow", onclick: () => { S.schedMode = "days"; const f = $("schedFind"); if (f) f.value = n; render(); } },
-          el("span", { class: "nm" }, n), el("span", { class: "h" }, r1(p.h) + " h"),
-          el("span", { class: "f" }, el("span", { class: "badge b-gone" }, p.n + " shift" + (p.n > 1 ? "s" : "")), p.h > 40 ? el("span", { class: "badge b-bad" }, "Over 40") : null,
-            p.long ? el("span", { class: "badge b-wait" }, p.long + " long (12 h+)") : null, p.dbl ? el("span", { class: "badge b-wait" }, p.dbl + " double" + (p.dbl > 1 ? "s" : "")) : null, p.clo ? el("span", { class: "badge b-wait" }, p.clo + " clopen" + (p.clo > 1 ? "s" : "")) : null)))),
-        el("p", { class: "hint" }, "Hours are start to end as scheduled, without breaks. Tap someone to see their week."));
-    }
+      el("label", null, el("input", { type: "radio", name: "schedMode", id: "modeHours", value: "hours", checked: S.schedMode === "hours", onchange: () => { S.schedMode = "hours"; render(); } }), "Week report")));
+    if (canHours && !q && S.schedMode === "hours") out.push(...weekReport(wk, days, dates));
     if (!q && mine.length && !(canHours && S.schedMode === "hours")) out.push(el("h3", { class: "sec", style: "margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:8px" }, "Your week · " + r1(mine.reduce((a, [, y]) => a + spanH(y[1], y[2]), 0)) + " h",
       el("button", { class: "linkbtn", type: "button", id: "calBtn", style: "text-transform:none;letter-spacing:0", onclick: calendarSheet }, "Add to calendar")),
       el("div", { class: "slist" }, mine.map(([k, x]) => shiftRow(dayShort(k), niceRole(x[3]), x, k, { you: false }))));
@@ -1981,22 +2137,43 @@ main.app.chatting{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
       if (unl) out.push(el("p", { class: "hint", style: "margin:0 0 10px" }, unl + (unl === 1 ? " name" : " names") + " on the schedule " + (unl === 1 ? "has" : "have") + " no app account. Tap a name to add them, or ",
         el("button", { class: "linkbtn", type: "button", onclick: () => { setView("manage"); setMView("settings"); } }, "add or link them in Settings ›")));
     }
-    if (canHours && !q && S.schedMode === "hours") { /* hours list above replaces the day list */ }
+    // filters (job, time of day, and for managers/leads: flagged, changed, not in the app)
+    const sf = S.sf = S.sf || { job: "", time: "", show: "" };
+    const jobs = [...new Set(dates.flatMap(k => ((days[k] && days[k].shifts) || []).map(y => niceRole(y[3]))))].filter(Boolean).sort();
+    const TIMES = { open: ["Opening", x => x[1] < "11:00"], mid: ["Mid", x => x[1] >= "11:00" && x[1] < "14:30"], close: ["Closing", x => x[1] >= "14:30"] };
+    const flagSet = new Set(canHours ? flagsFor(days).filter(f => f.y).map(f => f.date + "|" + f.y.join("|")) : []);
+    const pass = (k, x) => (!sf.job || niceRole(x[3]) === sf.job) && (!sf.time || TIMES[sf.time][1](x)) &&
+      (!sf.show || (sf.show === "flagged" ? flagSet.has(k + "|" + x.join("|")) : sf.show === "changed" ? !!x[4] : sf.show === "noapp" ? !linkedSet().has(x[0].toLowerCase()) : sf.show === "linked" ? linkedSet().has(x[0].toLowerCase()) : true));
+    const showWeek = canHours && !q && S.schedMode === "hours";
+    if (!showWeek) {
+      const sel = (id, label, val, opts, on) => { const x = el("select", { id, "aria-label": label }, opts.map(([v, l]) => el("option", { value: v }, l))); x.value = val; x.onchange = () => { on(x.value); render(); }; return x; };
+      const nFlag = flagSet.size;
+      out.push(el("div", { class: "sfbar" },
+        sel("sfJob", "Job", sf.job, [["", "All jobs"], ...jobs.map(j => [j, j])], v => sf.job = v),
+        canHours ? sel("sfShow", "Show", sf.show, [["", "Everyone"], ["flagged", "Flagged (" + nFlag + ")"], ["changed", "Changed in the app"], ["noapp", "Not in the app"], ["linked", "In the app"]], v => sf.show = v)
+          : sel("sfShow", "Show", sf.show, [["", "Everyone"], ["linked", "In the app"]], v => sf.show = v)),
+        el("div", { class: "chips2" }, [["", "All day"], ["open", "Opening"], ["mid", "Mid"], ["close", "Closing"]].map(([v, l]) =>
+          el("button", { type: "button", "aria-pressed": String(sf.time === v), onclick: () => { sf.time = v; render(); } }, l)),
+          (sf.job || sf.time || sf.show) ? el("button", { type: "button", class: "clear", onclick: () => { S.sf = { job: "", time: "", show: "" }; render(); } }, "Clear") : null));
+    }
+    if (showWeek) { /* the week report above replaces the day list */ }
     else if (q) {
       const hits = {};
-      for (const k of dates) for (const x of ((days[k] && days[k].shifts) || [])) if (x[0].toLowerCase().includes(q)) (hits[x[0]] = hits[x[0]] || []).push([k, x]);
+      for (const k of dates) for (const x of ((days[k] && days[k].shifts) || [])) if (x[0].toLowerCase().includes(q) && pass(k, x)) (hits[x[0]] = hits[x[0]] || []).push([k, x]);
       const names = Object.keys(hits).sort();
       out.push(names.length ? el("div", { class: "list" }, names.map(n => el("div", null, el("h3", { class: "sec", style: "margin-top:4px" }, n + " · " + hits[n].length + " shift" + (hits[n].length > 1 ? "s" : "")),
         el("div", { class: "slist" }, hits[n].map(([k, x]) => shiftRow(dayShort(k), niceRole(x[3]), x, k)))))) : empty("No one by that name this week"));
     } else if (day) {
-      const list = days[day].shifts || [];
-      const groups = [["Opening", x => x[1] < "11:00"], ["Mid", x => x[1] >= "11:00" && x[1] < "14:30"], ["Closing", x => x[1] >= "14:30"]];
-      out.push(el("h3", { class: "sec", style: "margin-top:4px" }, FULLDAY[parseDate(day).getDay()] + " · " + list.length + " working"));
+      const all = days[day].shifts || [], list = all.filter(x => pass(day, x));
+      const groups = Object.values(TIMES);
+      const filtered = list.length !== all.length;
+      out.push(el("h3", { class: "sec", style: "margin-top:4px" }, FULLDAY[parseDate(day).getDay()] + " · " + (filtered ? list.length + " of " + all.length + " shown" : all.length + " working")));
+      if (!list.length) out.push(empty("No one matches these filters", "Try another day or tap Clear."));
       for (const [label, f] of groups) {
         const g = list.filter(f); if (!g.length) continue;
         out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, label + " · " + g.length), el("div", { class: "slist" }, g.map(x => shiftRow(x[0], niceRole(x[3]), x, day, { person: true }))));
       }
-      const off = days[day].off || [];
+      const off = (sf.job || sf.time || sf.show) ? [] : (days[day].off || []);
       if (off.length) out.push(el("h3", { class: "sec", style: "margin:12px 0 6px" }, "Time off · " + off.length), el("div", { class: "slist" }, off.map(x =>
         el("div", { class: "srow2" }, el("span", { class: "nm" }, x[0]), el("span", { class: "tm" }, x[2] ? t12(x[2]) + "–" + t12(x[3]) : "All day"), el("span", { class: "rl" }, x[1])))));
     }
